@@ -94,7 +94,20 @@ async function connectAll(force) {
   }
 }
 
-async function start() {
+async function keepBeating() {
+  if (!(await chrome.alarms.get('heartbeat'))) await chrome.alarms.create('heartbeat', { periodInMinutes: 5 });
+}
+
+// Nhịp 5 phút có thể mất sau khi Chrome khởi động lại. Kết nối cũng mất khi extension bị tắt rồi bật, hoặc khi offscreen bị đóng.
+async function wake() {
+  await keepBeating();
+  if (!(await chrome.offscreen.hasDocument())) await start();
+}
+
+let starting;
+const start = () => (starting ??= startUp().finally(() => { starting = null; }));
+async function startUp() {
+  await keepBeating();
   await setLocal({ edges: {} });
   // Bản cũ có bước chờ xác nhận; giờ nhận luôn.
   const { pending } = await chrome.storage.local.get('pending');
@@ -139,6 +152,7 @@ chrome.storage.onChanged.addListener(async (changes, area) => {
 });
 
 chrome.alarms.onAlarm.addListener(async () => {
+  await wake();
   await announce();
   await connectAll(false);
   await refreshEdges();
@@ -146,7 +160,6 @@ chrome.alarms.onAlarm.addListener(async () => {
 });
 chrome.runtime.onStartup.addListener(start);
 chrome.runtime.onInstalled.addListener(async () => {
-  chrome.alarms.create('heartbeat', { periodInMinutes: 5 });
   // Các tab mở sẵn chưa có content script.
   for (const tab of await chrome.tabs.query({ url: ['http://*/*', 'https://*/*'] })) {
     chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['cursors.js', 'content.js'] }).catch(() => {});
@@ -157,7 +170,9 @@ chrome.runtime.onInstalled.addListener(async () => {
 
 // ---------- Sắp xếp vị trí tab ----------
 // `edges` là thứ duy nhất content script cần: cạnh nào đang dẫn sang máy nào.
-async function refreshEdges() {
+// Luôn chạy trong stateQueue, để một lượt đọc cũ không ghi đè lên kết quả mới.
+const refreshEdges = () => stateQueue(writeEdges);
+async function writeEdges() {
   const { layout, trusted, known } = await getLocal();
   const open = await off('status');
   const devices = new Map((await listDevices()).map((d) => [d.id, d]));
@@ -176,7 +191,7 @@ function place(id, side) {
     for (const s of Object.keys(layout)) if (layout[s] === id || s === side) delete layout[s];
     if (side) { layout[side] = id; trusted[id] = true; } else delete trusted[id];
     await setLocal({ layout, trusted });
-    await refreshEdges();
+    await writeEdges();
   });
 }
 
@@ -195,6 +210,7 @@ async function remember(id, name, os, v) {
 // ---------- Lệnh từ popup ----------
 const uiOps = {
   async state() {
+    wake().catch((e) => console.warn('[universal-mouse] wake', e)); // không chờ: popup phải hiện ngay
     const me = await getMe();
     const { layout, trusted, known, allow } = await getLocal();
     const open = await off('status');
@@ -264,7 +280,11 @@ const num = (v, max = 1e5) => (Number.isFinite(v) ? Math.max(-max, Math.min(max,
 async function takeTab(tabId, look) {
   clearTimeout(detachTimer);
   if (!attached.has(tabId)) {
-    await chrome.debugger.attach({ tabId }, '1.3');
+    await chrome.debugger.attach({ tabId }, '1.3').catch(async () => {
+      // Có thể còn gắn từ trước khi service worker khởi động lại.
+      await chrome.debugger.detach({ tabId });
+      await chrome.debugger.attach({ tabId }, '1.3');
+    });
     attached.add(tabId);
   }
   await chrome.debugger.sendCommand({ tabId }, 'Emulation.setFocusEmulationEnabled', { enabled: true }).catch(() => {});
@@ -302,9 +322,10 @@ async function enter(peer, m) {
   let view;
   try {
     await chrome.windows.update(tab.windowId, { focused: true });
-    view = await takeTab(tab.id, look);
+    view = await within(5000, takeTab(tab.id, look)); // trang bị treo sẽ không bao giờ trả lời
   } catch (e) {
     console.warn('[universal-mouse] attach', e);
+    hideCursor(tab.id);
     detachAll();
     return refuse('The other device’s current tab can’t be controlled');
   }
@@ -317,7 +338,7 @@ async function enter(peer, m) {
     x: { left: 2, right: view.w - 2 }[back] ?? r * view.w,
     y: { top: 2, bottom: view.h - 2 }[back] ?? r * view.h,
   };
-  await drawCursor({ enter: true });
+  await drawCursor({ enter: true, fit: true });
   await sendPeer(peer, { t: 'entered' });
 }
 
@@ -325,13 +346,14 @@ async function enter(peer, m) {
 async function release() {
   if (!rc) return;
   const s = rc;
-  try {
-    if (s.comp) await cdp('Input.insertText', { text: s.comp });
-    for (const k of s.held.values()) await cdp('Input.dispatchKeyEvent', { ...k, type: 'keyUp' });
-    for (const [button, bit] of [['left', 1], ['right', 2], ['middle', 4]]) {
-      if (s.buttons & bit) await cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x: s.x, y: s.y, button, clickCount: 1 });
-    }
-  } catch { /* tab đã đóng */ }
+  const todo = [];
+  if (s.comp) todo.push(['Input.insertText', { text: s.comp }]);
+  for (const k of s.held.values()) todo.push(['Input.dispatchKeyEvent', { ...k, type: 'keyUp' }]);
+  for (const [button, bit] of [['left', 1], ['right', 2], ['middle', 4]]) {
+    if (s.buttons & bit) todo.push(['Input.dispatchMouseEvent', { type: 'mouseReleased', x: s.x, y: s.y, button, clickCount: 1 }]);
+  }
+  // Gửi hết một lượt (Chrome giữ đúng thứ tự) và không chờ trang bị treo.
+  await atMost(2500, Promise.allSettled(todo.map(([method, params]) => cdp(method, params))));
   hideCursor(s.tabId);
   rc = null;
   clearTimeout(detachTimer);
@@ -344,6 +366,14 @@ async function leave(reason) {
   if (peer) await sendPeer(peer, { t: 'leave', reason });
 }
 
+// Khung nhìn đổi cỡ, thường vì thanh cảnh báo debugger vừa hiện ra. Giữ con trỏ trong trang,
+// nếu không lần di chuột kế tiếp bị tính là đẩy qua cạnh và điều khiển kết thúc ngay.
+function resizeView(w, h) {
+  if (!(w > 0 && h > 0)) return;
+  Object.assign(rc, { w, h, x: Math.min(rc.x, w - 1), y: Math.min(rc.y, h - 1) });
+  drawCursor();
+}
+
 function mods(m) {
   let v = num(m, 15);
   if (rc.swap) v = (v & 9) | (v & 2 ? 4 : 0) | (v & 4 ? 2 : 0); // Ctrl <-> Cmd
@@ -354,8 +384,10 @@ function mods(m) {
 function track(m) {
   if (m.seq > rc.seq) {
     rc.seq = m.seq;
-    const x = rc.x + num(m.x) - rc.tx, y = rc.y + num(m.y) - rc.ty;
-    rc.tx = num(m.x); rc.ty = num(m.y);
+    // Tổng quãng đường cộng dồn suốt phiên, nên giới hạn phải rất lớn.
+    const tx = num(m.x, 1e12), ty = num(m.y, 1e12);
+    const x = rc.x + tx - rc.tx, y = rc.y + ty - rc.ty;
+    rc.tx = tx; rc.ty = ty;
     const over = { left: -x, right: x - rc.w + 1, top: -y, bottom: y - rc.h + 1 }[rc.back];
     if (rc.buttons || over < -3) rc.push = 0;
     else if (over > 0) rc.push += over;
@@ -549,7 +581,7 @@ async function moveTo(tabId) {
   rc.x = Math.min(rc.x, view.w - 1);
   rc.y = Math.min(rc.y, view.h - 1);
   rc.held.clear();
-  await drawCursor();
+  await drawCursor({ fit: true });
   if (old !== tabId) letGo(old);
 }
 
@@ -691,7 +723,7 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
     if (!sender.tab || rc?.tabId !== sender.tab.id) { reply(null); return; }
     if (m.op === 'menu') { inputQueue(() => rc?.tabId === sender.tab.id && guarded(() => openMenu(m))); return; }
     if (m.op === 'menu-act' && sender.frameId === 0) { inputQueue(() => rc?.tabId === sender.tab.id && guarded(() => menuAction(m.act), /tab$/.test(m.act) ? 25000 : 2500)); return; }
-    if (m.op === 'view') { rc.w = num(m.w); rc.h = num(m.h); }
+    if (m.op === 'view') resizeView(num(m.w), num(m.h));
     reply({ x: rc.x, y: rc.y, look: rc.look });
     return;
   }

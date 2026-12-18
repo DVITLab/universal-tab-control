@@ -31,12 +31,14 @@ function newPeer(id, nonce) {
   return p;
 }
 
+const hello = () => ({ t: 'hello', name: me.name, os: me.os, v: me.v });
+
 function useChannel(p, dc) {
   p.dc = dc;
   dc.onopen = () => {
     if (peers.get(p.id) !== p) return;
     p.open = true;
-    dc.send(JSON.stringify({ t: 'hello', name: me.name, os: me.os, v: me.v }));
+    dc.send(JSON.stringify(hello()));
     bg({ op: 'status', id: p.id, open: true });
   };
   dc.onclose = () => { if (peers.get(p.id) === p) closePeer(p.id); };
@@ -94,7 +96,12 @@ setInterval(() => {
 }, 1500);
 
 const ops = {
-  init(m) { me = m.me; return true; },
+  init(m) {
+    const renamed = me && me.name !== m.me.name;
+    me = m.me;
+    if (renamed) for (const p of peers.values()) send(p.id, hello());
+    return true;
+  },
   async rtt() {
     const out = {};
     for (const p of peers.values()) {

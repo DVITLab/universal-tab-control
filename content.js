@@ -31,8 +31,8 @@
   const style = new CSSStyleSheet();
   // Frost khi hệ thống ở chế độ sáng, Smoke khi ở chế độ tối.
   style.replaceSync(`
-    :host{--tint:#ffffff59;--panel:linear-gradient(160deg,#ffffffd1,#ffffffa3);--fg:#1b1b1d;--invert:#fff;--dim:#48484d;--key:#ffffffd9;--rim:#fff;--toast:#ffffffd1;--menu:#ffffffe0;--shadow:#00000026;--sat:1.5;--lens:1.05;--g0:#ffffff8c;--g1:#ffffff59;--g2:#ffffffa6}
-    @media(prefers-color-scheme:dark){:host{--tint:#00000040;--panel:linear-gradient(160deg,#2c2c2ed1,#161617cc);--fg:#fff;--invert:#1b1b1d;--dim:#d2d2d6;--key:#ffffff2b;--rim:#ffffff8c;--toast:#242427d1;--menu:#242427e6;--shadow:#00000059;--lens:.9;--g0:#1c1c1ea6;--g1:#2c2c2e8c;--g2:#48484c99}}
+    :host{--accent:#0a6fe8;--tint:#ffffff59;--panel:linear-gradient(160deg,#ffffffd1,#ffffffa3);--fg:#1b1b1d;--dim:#48484d;--key:#ffffffd9;--rim:#fff;--toast:#ffffffd1;--menu:#ffffffe0;--shadow:#00000026;--sat:1.5;--lens:1.05;--g0:#ffffff8c;--g1:#ffffff59;--g2:#ffffffa6}
+    @media(prefers-color-scheme:dark){:host{--tint:#00000040;--panel:linear-gradient(160deg,#2c2c2ed1,#161617cc);--fg:#fff;--dim:#d2d2d6;--key:#ffffff2b;--rim:#ffffff8c;--toast:#242427d1;--menu:#242427e6;--shadow:#00000059;--lens:.9;--g0:#1c1c1ea6;--g1:#2c2c2e8c;--g2:#48484c99}}
     .strip{position:fixed;pointer-events:auto}
     .left,.right{top:0;bottom:0;width:2px}.top,.bottom{left:0;right:0;height:2px}
     .left{left:0}.right{right:0}.top{top:0}.bottom{bottom:0}
@@ -43,26 +43,28 @@
     #cursor .name{padding:4px 11px 5px;border-radius:99px;font:600 12px/1.3 system-ui,sans-serif;white-space:nowrap;max-width:180px;overflow:hidden;text-overflow:ellipsis}
     #cursor.menu .name{visibility:hidden}
     #shade{position:fixed;inset:0;visibility:hidden;opacity:0;pointer-events:none;cursor:none;display:grid;place-items:center;padding:24px;color:var(--fg);font-family:system-ui,sans-serif;background:var(--tint);backdrop-filter:blur(22px) saturate(var(--sat));transition:opacity .2s}
-    #shade .panel{display:grid;justify-items:center;gap:12px;text-align:center;padding:26px 40px;border-radius:30px;background:var(--panel);box-shadow:inset 0 1px 0 var(--rim),inset 0 0 0 .5px var(--rim),0 18px 50px var(--shadow)}
+    #shade .panel{display:grid;justify-items:center;gap:8px;text-align:center;padding:22px 32px;border-radius:20px;background:var(--panel);box-shadow:inset 0 1px 0 var(--rim),inset 0 0 0 .5px var(--rim),0 18px 50px var(--shadow)}
     #shade.hold{visibility:visible;pointer-events:auto}
     #shade.on{opacity:1}
-    #shade .to{font-size:15px;font-weight:500;color:var(--dim);max-width:70vw;overflow:hidden;text-overflow:ellipsis}
-    #shade .exit{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:.35em;font-size:clamp(22px,2.5vw,32px);line-height:1.15;font-weight:650;letter-spacing:-.02em}
+    #shade .to{font-size:13px;font-weight:500;color:var(--dim);max-width:70vw;overflow:hidden;text-overflow:ellipsis}
+    #shade .exit{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:.35em;font-size:22px;line-height:1.25;font-weight:600;letter-spacing:-.01em}
     #shade kbd{font:inherit;font-size:.8em;letter-spacing:0;padding:.08em .5em .14em;border-radius:.28em;background:var(--key);box-shadow:inset 0 1px 0 var(--rim),0 1px 4px var(--shadow),0 0 0 .5px var(--shadow)}
-    #shade .alt{font-size:13px;color:var(--dim)}
+    #shade .alt{font-size:12px;color:var(--dim)}
     @media(prefers-reduced-motion:reduce){#shade{transition:none}}
     #note{position:fixed;display:none;font:500 13px/1.4 system-ui,sans-serif;color:var(--fg);background:var(--toast);backdrop-filter:blur(18px) saturate(var(--sat));border-radius:99px;padding:9px 18px;box-shadow:inset 0 1px 0 var(--rim),0 8px 24px var(--shadow);white-space:nowrap}
     #gate{position:fixed;display:none;pointer-events:auto;cursor:pointer;border:0;padding:0;background:none;outline:0}
     .act{position:fixed;left:0;top:0;width:32px;height:32px;display:none;place-items:center;padding:0;border:0;border-radius:50%;pointer-events:auto;cursor:pointer;color:var(--fg);background:var(--key);box-shadow:inset 0 1px 0 var(--rim),0 0 0 .5px var(--shadow),0 2px 8px var(--shadow)}
     .act svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
-    .act:hover{background:var(--fg);color:var(--invert)}
+    .act:hover{background:var(--accent);color:#fff}
     #tip{position:fixed;display:none;font:500 12.5px/1.3 system-ui,sans-serif;color:var(--fg);background:var(--toast);backdrop-filter:blur(18px) saturate(var(--sat));border-radius:99px;padding:6px 12px;white-space:nowrap;box-shadow:inset 0 1px 0 var(--rim),0 4px 14px var(--shadow)}
     #veil{position:fixed;inset:0;display:none;pointer-events:auto;cursor:default}
-    #menu{position:fixed;display:none;min-width:210px;max-width:300px;max-height:calc(100vh - 16px);overflow-y:auto;box-sizing:border-box;padding:6px;border-radius:14px;pointer-events:auto;cursor:default;font:500 13px/1.3 system-ui,sans-serif;color:var(--fg);background:var(--menu);backdrop-filter:blur(24px) saturate(var(--sat));box-shadow:inset 0 1px 0 var(--rim),0 0 0 .5px var(--shadow),0 14px 40px var(--shadow)}
-    #menu button{display:block;width:100%;padding:6px 10px;border:0;border-radius:8px;background:none;color:inherit;font:inherit;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-    #menu button.hot{background:var(--fg);color:var(--invert)}
+    #menu{position:fixed;display:none;min-width:210px;max-width:300px;max-height:calc(100vh - 16px);overflow-y:auto;box-sizing:border-box;padding:5px;border-radius:10px;pointer-events:auto;cursor:default;font:13px/1.3 system-ui,sans-serif;color:var(--fg);background:var(--menu);backdrop-filter:blur(24px) saturate(var(--sat));box-shadow:inset 0 1px 0 var(--rim),0 0 0 .5px var(--shadow),0 14px 40px var(--shadow)}
+    #menu button{display:block;width:100%;padding:4px 10px;border:0;border-radius:6px;background:none;color:inherit;font:inherit;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    #menu button.hot{background:var(--accent);color:#fff}
     #menu button:disabled{opacity:.38}
     #menu hr{height:1px;margin:5px 10px;border:0;background:currentColor;opacity:.14}
+    @media(prefers-reduced-transparency:reduce){:host{--tint:#e8e8ebf2;--panel:#fff;--toast:#fff;--menu:#fff}}
+    @media(prefers-reduced-transparency:reduce) and (prefers-color-scheme:dark){:host{--tint:#161617f2;--panel:#2a2a2d;--toast:#2a2a2d;--menu:#2a2a2d}}
     #mini{position:fixed;left:0;top:0;width:26px;height:26px;display:none;filter:drop-shadow(0 2px 3px #0007)}
     #mini svg{transform-origin:center;animation:nudge .9s ease-in-out infinite alternate}
     @keyframes nudge{from{transform:scale(1)}to{transform:scale(1.14)}}
@@ -329,7 +331,10 @@
     if (life.signal.aborted) return;
     heard = false;
     window.dispatchEvent(new Event('utc-probe-page'));
-    if (heard) return;
+    if (heard) { // trang chỉ thay thẻ <html>
+      if (!host.isConnected) { mount(); if (controlled) raise(); }
+      return;
+    }
     for (const [target, ...rest] of listeners) target.addEventListener(...rest);
     mount();
     drawStrips();
@@ -380,6 +385,7 @@
 
   let lastMove = null;
   function checkEdge(e, leaving) {
+    if (e.buttons) { clearTimeout(dwell); dwell = 0; } // đang kéo hay bôi đen thì không mở cạnh
     if (!e.isTrusted || cap || controlled || busy || e.buttons) return;
     if (gate) {
       if (leaving && gate.tried) return;
@@ -449,12 +455,15 @@
       if (m.t === 'entered') {
         cap.entered = true;
         bulgeTo(5); // vệt nhỏ ở lại cạnh, cho biết chuột đang ở phía nào
-showGuide(target.name, side);
+        clearTimeout(cap.wait);
+        showGuide(target.name, side);
       } else end(m.reason);
     });
     port.onDisconnect.addListener(() => { if (cap === mine) end('Lost connection to the extension'); });
     port.postMessage({ t: 'enter', sid: cap.sid, cursor: myCursor, peer: target.id, side, ratio });
     shade.classList.add('hold');
+    // Không để chuột bị khóa mãi khi máy kia im lặng.
+    cap.wait = setTimeout(() => { if (cap === mine && !mine.entered) end(`${target.name} didn’t respond`); }, 8000);
     ime.value = '';
     ime.focus({ preventScroll: true });
   }
@@ -485,6 +494,7 @@ showGuide(target.name, side);
     cap = null;
     cancelAnimationFrame(c.raf);
     clearTimeout(c.timer);
+    clearTimeout(c.wait);
     c.port.disconnect(); // offscreen sẽ báo máy kia thoát
     shade.classList.remove('hold', 'on');
     if (c.entered) bulgeTo(0, c.side, c.at, 32); else bulgeTo(0);
@@ -673,6 +683,8 @@ showGuide(target.name, side);
     if (m.op === 'cursor-show') { end(); dress(m.look); showCursor(true); reply({ w: innerWidth, h: innerHeight }); }
     else if (m.op === 'cursor-move') {
       onMove(m);
+      // Trang có thể đã đổi cỡ trong lúc máy này còn đang gắn vào tab.
+      if (m.fit) toBg({ op: 'view', w: innerWidth, h: innerHeight });
       const at = along(m.side, m.x, m.y);
       if (m.enter) {
         bulgeTo(0, m.side, at, 34);

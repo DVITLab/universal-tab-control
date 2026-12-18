@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Universal Tab Control",
-  "version": "0.7.3",
+  "version": "0.8.0",
   "description": "Push your pointer through the edge of a tab to control the open tab on your other computer.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAmXN8CLuJ49vlQ6cWLOe1L99cKGuBrQGVtUtu0YdZDmaTds0lTvhx+cwg9v88oVM9zcAGgRSsBIev1q5wcMqGxBgkqqwEwFju0S4AiO/2orjyQ1po6x5PIMW+pkB48a1YzUHs8jxztGJrSh0ndwrE+eDzLU8H2x+63p1cr9H87zwB15epjUTHWQmZp7jumdvF2Frm3EWEBKAPxwQzUJWBuCjqHld0z7JKxr/5YyfUr5TI+DDAGxbXJLo7He2kpi3avEwTDpiCD1CLv9Cl4jEhr+P6DpJRdB5+bBOwfykGOsbNwLAFYKLe5NU/KnCV/udaZwFevp/FZFCHmiJ48lghPwIDAQAB",
   "minimum_chrome_version": "118",

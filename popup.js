@@ -1,5 +1,5 @@
 const $ = (id) => document.getElementById(id);
-const W = 104, H = 62, GAP = 7;
+const W = 88, H = 50, GAP = 6;
 const NAMES = { left: 'Left', right: 'Right', top: 'Top', bottom: 'Bottom' };
 let dragging = false;
 let menuFor = null; // id của máy đang mở menu ⋯
@@ -56,8 +56,12 @@ function enableDrag(node, peer, home) {
     dragging = true;
     aim(peer.side);
     const ox = e.clientX - node.offsetLeft, oy = e.clientY - node.offsetTop;
+    const keep = (v, max) => Math.max(0, Math.min(max, v));
+    let moved = false; // chỉ bấm mà không kéo thì không đặt thiết bị
     node.onpointermove = (ev) => {
-      put(node, [ev.clientX - ox, ev.clientY - oy]);
+      moved ||= Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) > 4;
+      if (!moved) return;
+      put(node, [keep(ev.clientX - ox, $('map').clientWidth - W), keep(ev.clientY - oy, $('map').clientHeight - H)]);
       aim(sideOf(node));
     };
     node.onpointerup = node.onpointercancel = (ev) => {
@@ -65,7 +69,7 @@ function enableDrag(node, peer, home) {
       node.classList.remove('drag');
       dragging = false;
       aim(null);
-      if (ev.type === 'pointercancel') return put(node, home);
+      if (ev.type === 'pointercancel' || !moved) return put(node, home);
       const side = sideOf(node);
       put(node, slots()[side]);
       if (side !== peer.side) act(() => call('place', { id: peer.id, side }))();
@@ -80,7 +84,7 @@ async function render() {
   for (const p of peers) {
     const node = document.querySelector(`[data-peer="${CSS.escape(p.id)}"]`);
     if (!node) continue;
-    node.querySelector('i').textContent = statusOf(p);
+    node.querySelector('small').textContent = statusOf(p);
   }
   const key = JSON.stringify([me, allow, menuFor, peers.map((p) => ({ ...p, rtt: 0 }))]);
   if (key === drawn) return;
@@ -89,30 +93,32 @@ async function render() {
   $('allow').checked = allow;
   drawLook();
 
+  const shown = peers.filter((p) => p.online || p.side);
+  $('empty').hidden = peers.length > 0;
+  $('list').hidden = !peers.length;
+  $('map').hidden = $('hint').hidden = !shown.length;
   const s = slots();
   const monitor = (cls, name, label) => make('div', { className: `mon ${cls}`, title: `${label}: ${name}` },
     make('strong', { textContent: name }), make('span', { textContent: label }));
-  const mine = monitor('me', me.name, 'This Tab');
+  const mine = monitor('me', me.name, 'This device');
   put(mine, s.me);
   let tray = 0;
-  $('map').replaceChildren(...targets, mine, ...peers.filter((p) => p.online || p.side).map((p) => {
-    const n = monitor(`peer${p.online ? '' : ' off'}`, p.name, p.online ? 'Other Tab' : 'Offline');
+  $('map').replaceChildren(...targets, mine, ...shown.map((p) => {
+    const n = monitor(`peer${p.online ? '' : ' off'}`, p.name, !p.online ? 'Offline' : p.side ? 'Connected' : 'Drag to place');
     const home = p.side ? s[p.side] : [6 + 14 * tray, 6 + 8 * tray++];
     put(n, home);
     enableDrag(n, p, home);
     return n;
   }));
   $('hint').textContent = peers.some((p) => p.side === 'top')
-    ? 'For a tab on top, hold Shift as you push through.'
-    : peers.some((p) => p.online) ? 'Drag a device to the side you want to push through.' : 'Devices on your account and network appear here.';
+    ? 'Hold Shift to push through the top edge.'
+    : peers.some((p) => p.side) ? 'Push the pointer through that edge of a web page.' : 'Drag a device to the side it sits on.';
   const focus = document.activeElement?.dataset.key;
-  $('list').replaceChildren(...(peers.length ? peers.map(row) : [
-    make('div', { className: 'empty', textContent: 'No other devices online. Install this extension on your other computer.' }),
-  ]));
+  $('list').replaceChildren(...peers.map(row));
   if (focus) document.querySelector(`[data-key="${CSS.escape(focus)}"]`)?.focus();
 }
 
-const statusOf = (p) => (!p.online ? ' · Offline' : !p.side ? ' · Available' : p.rtt == null ? ' · Connected' : ` · ${p.rtt} ms`);
+const statusOf = (p) => (!p.online ? 'Offline' : !p.side ? 'Available' : p.rtt == null ? 'Connected' : `Connected · ${p.rtt} ms`);
 
 function button(key, props) {
   const b = make('button', props);
@@ -124,26 +130,28 @@ function row(p) {
   const open = p.online && menuFor === p.id;
   const line = make('div', { className: 'row' },
     make('div', { className: 'who' },
-      make('b', { title: p.name }, p.name, make('i', { textContent: statusOf(p) })),
-      make('small', { textContent: p.outdated ? 'Versions differ. Update both devices.' : '' })));
+      make('b', { title: p.name, textContent: p.name }),
+      make('small', { textContent: statusOf(p) }),
+      ...(p.outdated ? [make('em', { textContent: 'Versions differ. Update both devices.' })] : [])));
   const n = make('div', { className: p.online && p.side ? 'on' : '' }, line);
   n.dataset.peer = p.id;
   if (!p.online) return n;
   if (p.trusted) {
     line.append(button(`send-${p.id}`, {
-      textContent: 'Send tab', title: `Open your current tab on ${p.name}`, onclick: act(() => call('sendTab', { id: p.id })),
+      textContent: 'Send Tab', title: `Open your current tab on ${p.name}`, onclick: act(() => call('sendTab', { id: p.id })),
     }));
   }
   line.append(button(`menu-${p.id}`, {
-    className: 'more-btn', textContent: '•••', ariaLabel: `Options for ${p.name}`, ariaExpanded: String(open),
+    className: 'dots', innerHTML: '<svg viewBox="0 0 14 14" aria-hidden="true"><circle cx="2.5" cy="7" r="1.4"/><circle cx="7" cy="7" r="1.4"/><circle cx="11.5" cy="7" r="1.4"/></svg>', ariaLabel: `Options for ${p.name}`, ariaExpanded: String(open),
     onclick: () => { menuFor = open ? null : p.id; render(); },
   }));
   if (open) {
-    const menu = make('div', { className: 'menu', role: 'group', ariaLabel: `Position of ${p.name}` },
+    const menu = make('div', { className: 'menu' }, make('div', { className: 'seg', role: 'group', ariaLabel: `Position of ${p.name}` },
       ...Object.entries(NAMES).map(([side, textContent]) => button(`${side}-${p.id}`, {
         className: `arrow ${side}`, title: textContent, ariaLabel: textContent, ariaPressed: String(p.side === side), onclick: act(() => call('place', { id: p.id, side })),
-      })));
-    if (p.side) {
+      }))));
+    // Thiết bị bị thiết bị khác chiếm chỗ vẫn còn quyền, nên vẫn phải ngắt được.
+    if (p.side || p.trusted) {
       menu.append(button(`out-${p.id}`, {
         className: 'out', textContent: 'Disconnect',
         onclick: act(() => { menuFor = null; return call('place', { id: p.id, side: null }); }),
@@ -155,12 +163,12 @@ function row(p) {
 }
 
 // ---------- Kiểu con trỏ ----------
-const { shapes, colors, clean, svg, ink } = globalThis.UTC_CURSORS;
+const { shapes, colors, clean, svg } = globalThis.UTC_CURSORS;
 let look = clean();
 function drawLook() {
   $('shapes').replaceChildren(...Object.entries(shapes).map(([shape, { name }]) => {
     const b = button(`shape-${shape}`, { title: name, ariaLabel: name, ariaPressed: String(look.shape === shape), onclick: () => setLook({ shape }) });
-    b.innerHTML = svg({ shape, color: look.color }, 27);
+    b.innerHTML = svg({ shape, color: look.color }, 22);
     return b;
   }));
   $('colors').replaceChildren(...Object.entries(colors).map(([name, color]) => {
@@ -168,12 +176,8 @@ function drawLook() {
     b.style.setProperty('--c', color);
     return b;
   }));
-  $('preview').innerHTML = svg(look, 22);
+  $('preview').innerHTML = svg(look, 20);
   $('label').checked = look.label;
-  if (!look.label) return;
-  const tag = make('b', { textContent: $('name').value || 'This device' });
-  tag.style.cssText = `background:${look.color};color:${ink(look.color)}`;
-  $('preview').append(tag);
 }
 function setLook(change) {
   const focus = document.activeElement?.dataset.key;
@@ -186,23 +190,34 @@ $('label').onchange = () => setLook({ label: $('label').checked });
 chrome.storage.local.get('cursor').then((r) => { look = clean(r.cursor); drawLook(); });
 
 $('allow').onchange = act(() => call('allow', { on: $('allow').checked }));
-$('name').onchange = act(() => call('rename', { name: $('name').value }));
+$('name').onchange = act(async () => {
+  await call('rename', { name: $('name').value });
+  $('name').value = (await call('state')).me.name; // để trống thì giữ tên cũ
+});
+$('name').onkeydown = (e) => { if (e.key === 'Enter') $('name').blur(); };
 $('retry').onclick = act(() => call('reconnect'));
-$('make').onclick = act(async () => {
-  $('code').value = await call('makeCode');
-  $('code').select();
-  $('codeHelp').textContent = 'Copy this code to the other device and choose “Use code” there. Then bring its reply code back here.';
-});
-$('use').onclick = act(async () => {
-  const r = await call('useCode', { code: $('code').value });
-  if (r.reply) {
-    $('code').value = r.reply;
-    $('code').select();
-    $('codeHelp').textContent = 'Copy this reply code to the first device and choose “Use code” there.';
-  } else {
+// Chép mã vào clipboard. Không được thì hiện mã ra để tự chép.
+async function share(code, next) {
+  try {
+    await navigator.clipboard.writeText(code);
     $('code').value = '';
-    $('codeHelp').textContent = 'Connecting…';
+    $('codeHelp').textContent = `Code copied. ${next}`;
+  } catch {
+    $('code').value = code;
+    $('code').select();
+    $('codeHelp').textContent = `Copy the code below. ${next}`;
   }
+  canConnect();
+}
+const canConnect = () => { $('use').disabled = !$('code').value.trim(); };
+$('code').oninput = canConnect;
+$('make').onclick = act(async () => share(await call('makeCode'), 'Paste it on the other device, then paste its reply code here.'));
+$('use').onclick = act(async () => {
+  const { reply } = await call('useCode', { code: $('code').value });
+  if (reply) return share(reply, 'Paste it on the first device to finish.');
+  $('code').value = '';
+  canConnect();
+  $('codeHelp').textContent = 'Connecting…';
 });
-render();
+render().catch(() => {});
 setInterval(() => render().catch(() => {}), 1500);

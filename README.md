@@ -6,16 +6,16 @@ A Chrome extension: push your pointer through the edge of a tab to control the o
 1. Clone this repo. Keep the `key` line in `manifest.json`: both computers must share the same extension ID.
 2. Open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked**, and choose the folder.
 3. Sign in to Chrome with the same Google account and turn on Sync, including Extensions.
-4. Open the popup and drag the other device to the side you want. The other computer accepts automatically. To block it, turn off **Allow control of this tab** there.
+4. Open the popup and drag the other device to the side you want. The other computer accepts automatically. To block it, turn off **Allow control from other devices** there.
 5. On any web page, push the pointer through that edge. Push back or press `Esc` to return.
 
 Rest the pointer at the edge to open it: click the blue pointer to cross, or use the buttons to send the current tab or turn the edge off on that page.
 
-If the computers don't find each other, open **Can't find your other device?** in the popup and pair with a code.
+If the computers don't find each other, open **Pair with a Code** in the popup.
 
 To update, run `git pull` and reload the extension on both computers.
 
-Pick your pointer's shape and color under **Pointer style** in the popup. The other device shows it with this device's name. Both devices need the same version.
+Pick your pointer's shape and color under **Pointer** in the popup. The other device shows it with this device's name. Both devices need the same version.
 
 ## Files
 - `content.js`: edge detection, pointer lock, event forwarding, virtual pointer
