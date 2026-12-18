@@ -139,10 +139,10 @@ function row(p) {
   const line = make('div', { className: 'row' },
     make('div', { className: 'who' },
       make('b', { title: p.name, textContent: p.name }),
-      make('small', { textContent: statusOf(p) }),
-      ...(p.outdated ? [make('em', { textContent: 'Versions differ. Update both devices.' })] : [])));
+      make('small', { textContent: statusOf(p) })));
   const n = make('div', { className: p.online && p.side ? 'on' : '' }, line);
   n.dataset.peer = p.id;
+  if (p.outdated) n.append(make('p', { className: 'warn', textContent: 'Versions differ. Some features may not work.', title: 'Update the extension on both devices' }));
   if (!p.online) return n;
   if (p.trusted) {
     line.append(button(`send-${p.id}`, {
