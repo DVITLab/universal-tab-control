@@ -32,3 +32,21 @@ Pick your pointer's shape and color under **Pointer** in the popup. The other de
 - Browser and system shortcuts (such as Cmd+T and Cmd+W) still act on the computer you're typing on.
 - Only text is shared between clipboards, not images or files. Text copied by a page's own “Copy” button may stay on that computer.
 - Networks that isolate devices (guest and some office Wi-Fi) block the connection.
+
+## Roadmap
+Nothing here is started yet. Each step waits for the one before it.
+
+1. **Prepare for the Chrome Web Store**
+   - [ ] Register a Chrome Web Store developer account (one-time fee)
+   - [ ] Settle on a name ("Universal Tab Control" is close to Apple's "Universal Control")
+   - [ ] Write the privacy policy, the store description and a reason for each permission, above all `debugger` and access to all sites
+   - [ ] Make screenshots and the upload package
+2. **Unlisted release:** only people with the link can install it
+   - [ ] Check on two real computers that Chrome Sync installs and updates the extension on both
+   - [ ] Check that they find each other without a pairing code, including Mac with Windows
+3. **Public release, free**
+   - [ ] Collect feedback for one to two months
+4. **Pro version, one-time purchase:** only if a few hundred people use it regularly
+   - [ ] Decide what stays free. Idea: control between two computers, text copy and paste, and Send Tab stay free; three or more computers, Move Tab, Get Tab, pointer styles, and copying images and files are Pro
+   - [ ] Choose a payment provider that pays out to the seller's country (the store doesn't handle payments)
+   - [ ] Decide whether the source code stays public
