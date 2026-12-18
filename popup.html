@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="vi">
+<meta charset="utf-8">
+<title>Universal Mouse</title>
+<style>
+  :root{color-scheme:light dark;--bg:#fff;--fg:#182030;--dim:#5b6678;--panel:#e9edf3;--line:#cfd6e0;--accent:#1f6feb}
+  @media(prefers-color-scheme:dark){:root{--bg:#171b22;--fg:#e8ecf3;--dim:#9aa5b6;--panel:#222934;--line:#39424f}}
+  *{box-sizing:border-box}
+  body{width:380px;margin:0;padding:14px;background:var(--bg);color:var(--fg);font:14px/1.45 system-ui,sans-serif}
+  h1{font-size:15px;margin:0 0 8px}
+  p{margin:8px 0;color:var(--dim);font-size:13px}
+  #map{position:relative;height:210px;background:var(--panel);border-radius:10px;overflow:hidden;touch-action:none}
+  .mon{position:absolute;width:100px;height:60px;border-radius:7px;border:2px solid var(--line);background:var(--bg);display:grid;place-items:center;text-align:center;font-size:12px;line-height:1.25;padding:4px;overflow:hidden;user-select:none}
+  .mon.me{border-color:var(--accent);background:var(--accent);color:#fff;font-weight:600}
+  .mon.peer{cursor:grab;transition:left .15s,top .15s}
+  .mon.drag{cursor:grabbing;transition:none;z-index:2;box-shadow:0 4px 14px #0005}
+  .mon.off{opacity:.5}
+  .row{border-top:1px solid var(--line);padding:10px 0}
+  .row:first-child{border:0}
+  .head{display:flex;gap:8px;align-items:center}
+  .head b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .dot{width:8px;height:8px;border-radius:50%;background:#98a2b3}.on .dot{background:#22a35a}
+  .acts{display:flex;gap:8px;margin-top:8px}
+  button,select,input,textarea{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:5px 10px}
+  button{cursor:pointer}button.main{background:var(--accent);border-color:var(--accent);color:#fff}
+  :focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+  label{display:flex;gap:8px;align-items:center;margin-bottom:10px;color:var(--dim)}label input{flex:1;min-width:0}
+  textarea{width:100%;height:64px;resize:vertical;font:11px ui-monospace,monospace;margin:6px 0}
+  details{border-top:1px solid var(--line);padding-top:10px}summary{cursor:pointer}
+  #msg{min-height:0;color:#d13c3c;margin:6px 0}
+</style>
+<h1>Sắp xếp màn hình</h1>
+<label>Máy này <input id="name" maxlength="40"></label>
+<div id="map"></div>
+<p>Kéo máy kia vào cạnh bạn muốn. Cạnh trên cần giữ Shift khi đẩy chuột qua.</p>
+<div id="msg" role="status"></div>
+<div id="list"></div>
+<details>
+  <summary>Không tự thấy máy kia?</summary>
+  <p>Kiểm tra 2 máy cùng tài khoản, đã bật Chrome Sync và cùng wifi. Hoặc ghép bằng mã:</p>
+  <div class="acts"><button id="retry">Tìm lại</button><button id="make">Tạo mã</button></div>
+  <textarea id="code" aria-label="Mã ghép máy" placeholder="Dán mã từ máy kia vào đây"></textarea>
+  <button id="use">Dùng mã này</button>
+  <p id="codeHelp"></p>
+</details>
+<script src="popup.js"></script>
+</html>
