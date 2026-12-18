@@ -112,7 +112,7 @@
       return;
     }
     // x, y là tổng quãng đường từ lúc sang máy: mất một gói thì gói sau tự bù.
-    cap = { port, sid: Math.random(), seq: 0, x: 0, y: 0, wx: 0, wy: 0, moved: false, raf: 0, timer: 0, mod: 0, prevFocus: document.activeElement };
+    cap = { port, sid: Math.random(), seq: 0, x: 0, y: 0, wx: 0, wy: 0, moved: false, ts: performance.now(), raf: 0, timer: 0, mod: 0, prevFocus: document.activeElement };
     const mine = cap;
     port.onMessage.addListener((m) => {
       if (cap !== mine) return;
@@ -156,12 +156,12 @@
     cap.wx = cap.wy = 0;
   }
   // Mọi sự kiện đều kèm vị trí chuột, để click luôn rơi đúng chỗ.
-  const emit = (m) => cap.port.postMessage({ mod: cap.mod, ...m, sid: cap.sid, seq: ++cap.seq, x: cap.x, y: cap.y });
+  const emit = (m) => cap.port.postMessage({ mod: cap.mod, ...m, sid: cap.sid, seq: ++cap.seq, ts: cap.ts, x: cap.x, y: cap.y });
   const post = (m) => { flush(); emit(m); };
 
   const forward = {
     mousemove(e) {
-      cap.x += e.movementX; cap.y += e.movementY; cap.mod = modOf(e); cap.moved = true;
+      cap.x += e.movementX; cap.y += e.movementY; cap.mod = modOf(e); cap.moved = true; cap.ts = e.timeStamp;
       cap.raf ||= requestAnimationFrame(flush);
     },
     mousedown(e) { post({ t: 'b', down: 1, button: e.button, n: e.detail, mod: modOf(e) }); },
@@ -215,6 +215,7 @@
   // ---------- Máy phụ: con trỏ ảo ----------
   function showCursor(on) {
     controlled = on;
+    samples = []; lateness = [];
     cursor.style.display = on ? 'block' : 'none';
     if (on) mount();
     drawStrips();
@@ -222,9 +223,45 @@
   const moveCursor = (x, y, down) => {
     cursor.style.transform = `translate(${x - 2}px,${y - 1}px)${down ? ' scale(.85)' : ''}`;
   };
+  // Wifi giao gói không đều (im rồi dồn cụm). Phát lại theo mốc thời gian của máy chính,
+  // chậm hơn một khoảng `delay` vừa đủ che độ chập chờn đo được.
+  const MAX_DELAY = 70;
+  let samples = [], lateness = [], delay = 0, playing = 0, down = false;
+  function onMove(m) {
+    down = m.down;
+    const last = samples.at(-1);
+    if (!Number.isFinite(m.ts) || m.snap) {
+      samples = Number.isFinite(m.ts) ? [{ t: m.ts, x: m.x, y: m.y }] : [];
+      moveCursor(m.x, m.y, down);
+      return;
+    }
+    if (last && m.ts <= last.t) return;
+    if (!m.sure) {
+      lateness.push(performance.now() - m.ts);
+      if (lateness.length > 90) lateness.shift();
+      const sorted = [...lateness].sort((a, b) => a - b);
+      const want = Math.min(MAX_DELAY, sorted[Math.floor(sorted.length * 0.95)] - sorted[0] + 4);
+      delay += (want - delay) * (want > delay ? 0.3 : 0.02); // tăng nhanh, giảm từ từ
+    }
+    // Chuột vừa đứng yên: giữ chỗ cũ tới sát lúc bắt đầu di chuyển lại.
+    if (last && m.ts - last.t > 60) samples.push({ ...last, t: m.ts - 16 });
+    samples.push({ t: m.ts, x: m.x, y: m.y });
+    playing ||= requestAnimationFrame(play);
+  }
+  function play() {
+    playing = 0;
+    if (!samples.length || !controlled) return;
+    const t = performance.now() - (lateness.length ? Math.min(...lateness) : 0) - delay;
+    while (samples.length > 1 && samples[1].t <= t) samples.shift();
+    const [a, b] = samples;
+    const k = b ? Math.max(0, (t - a.t) / (b.t - a.t)) : 1;
+    if (b) moveCursor(a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k, down);
+    else if (t >= a.t) { moveCursor(a.x, a.y, down); return; }
+    playing = requestAnimationFrame(play);
+  }
   chrome.runtime.onMessage.addListener((m, sender, reply) => {
     if (m.op === 'cursor-show') { end(); showCursor(true); reply({ w: innerWidth, h: innerHeight }); }
-    else if (m.op === 'cursor-move') moveCursor(m.x, m.y, m.down);
+    else if (m.op === 'cursor-move') onMove(m);
     else if (m.op === 'cursor-hide') showCursor(false);
   });
   const toBg = (m) => chrome.runtime.sendMessage({ to: 'bg', ...m }).catch(() => null);

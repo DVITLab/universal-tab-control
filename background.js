@@ -275,8 +275,8 @@ const detachAll = () => {
   for (const tabId of attached) chrome.debugger.detach({ tabId }).catch(() => {});
   attached.clear();
 };
-const drawCursor = () =>
-  chrome.tabs.sendMessage(rc.tabId, { op: 'cursor-move', x: rc.x, y: rc.y, down: rc.buttons > 0 }, { frameId: 0 }).catch(() => {});
+const drawCursor = (extra) =>
+  chrome.tabs.sendMessage(rc.tabId, { op: 'cursor-move', x: rc.x, y: rc.y, down: rc.buttons > 0, ...extra }, { frameId: 0 }).catch(() => {});
 
 async function enter(peer, m) {
   const { trusted } = await getLocal();
@@ -350,7 +350,7 @@ function track(m) {
     }
     rc.x = Math.max(0, Math.min(rc.w - 1, x));
     rc.y = Math.max(0, Math.min(rc.h - 1, y));
-    drawCursor();
+    drawCursor({ ts: m.ts, sure: m.sure });
   }
 }
 
@@ -402,7 +402,7 @@ const input = {
     if (!button) return null;
     const bit = [1, 4, 2][m.button];
     rc.buttons = m.down ? rc.buttons | bit : rc.buttons & ~bit;
-    drawCursor();
+    drawCursor({ ts: m.ts, snap: true });
     const ev = {
       type: m.down ? 'mousePressed' : 'mouseReleased', x: rc.x, y: rc.y, button,
       buttons: rc.buttons, modifiers: mods(m.mod), clickCount: Math.max(1, Math.min(3, num(m.n))),
