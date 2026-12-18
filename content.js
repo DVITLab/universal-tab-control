@@ -12,7 +12,7 @@
   on(document, 'utc-new-page', () => { life.abort(); host.remove(); });
 
   const SIDES = ['left', 'right', 'top', 'bottom'];
-  const NEED_SHIFT = { top: true, bottom: true }; // đường lên thanh tab và xuống Dock, nên phải giữ Shift
+  let needShift = true; // phải giữ Shift mới qua cạnh, để chuột vẫn ra được thanh tab, Dock hay màn hình khác. Tắt được trong popup
   const { clean, svg, ink, shapes } = globalThis.UTC_CURSORS;
   let myCursor = clean(); // kiểu con trỏ của máy này khi sang máy khác
   let edges = {};
@@ -248,7 +248,7 @@
     getBtn.textContent = `Get Tab from ${target.name}`;
     const label = document.createElement('span');
     label.textContent = tried ? `Click to control ${target.name}`
-      : NEED_SHIFT[side] && !e.shiftKey ? `Hold ⇧ to cross to ${target.name}` : target.name;
+      : needShift && !e.shiftKey ? `Hold ⇧ to cross to ${target.name}` : target.name;
     const turn = { left: 180, right: 0, top: -90, bottom: 90 }[side];
     crossBtn.innerHTML = `<svg viewBox="0 0 16 16" style="transform:rotate(${turn}deg)" aria-hidden="true"><path d="M2.5 8h11M9 3.5 13.5 8 9 12.5"/></svg>`;
     crossBtn[side === 'left' ? 'append' : 'prepend'](label);
@@ -398,7 +398,7 @@
     if (gate) {
       if (leaving && gate.tried) return;
       const { side, tried } = gate;
-      const open = !NEED_SHIFT[side] || e.shiftKey;
+      const open = !needShift || e.shiftKey;
       if (!tried && open && dist(side, e) <= (leaving ? 12 : 1)) {
         closeGate(); // đẩy tiếp qua cạnh
         armed = null;
@@ -409,23 +409,22 @@
     if (armed && dist(armed, e) > 30) armed = null;
     for (const s of SIDES) {
       if (!edges[s] || s === armed || dist(s, e) > (leaving ? 12 : 1)) continue;
-      if (NEED_SHIFT[s] && !e.shiftKey) continue;
+      if (needShift && !e.shiftKey) continue;
       armed = s;
       clearTimeout(dwell);
       dwell = 0;
       go(s, ratioOf(s, e), e);
       return;
     }
-    const by = leaving ? null : SIDES.find((s) => edges[s] && s !== armed && dist(s, e) < NEAR);
-    const near = by && (!NEED_SHIFT[by] || e.shiftKey) ? by : null;
-    if (!by) rested = false;
+    const near = leaving ? null : SIDES.find((s) => edges[s] && s !== armed && dist(s, e) < NEAR);
+    if (!near) rested = false;
     // Dừng sát mép thì hiện nhãn. Bỏ qua khi đang ở trên thanh cuộn.
     const page = document.documentElement;
-    const still = by && !rested && dist(by, e) < 14 && e.clientX < page.clientWidth && e.clientY < page.clientHeight;
+    const still = near && !rested && dist(near, e) < 14 && e.clientX < page.clientWidth && e.clientY < page.clientHeight;
     if (!still) { clearTimeout(dwell); dwell = 0; }
     else dwell ||= setTimeout(() => {
       dwell = 0;
-      if (!gate && !cap && !controlled && !busy && edges[by]) openGate(by, edges[by], lastMove);
+      if (!gate && !cap && !controlled && !busy && edges[near]) openGate(near, edges[near], lastMove);
     }, 450);
     lastMove = e;
     if (near) puff((1 - dist(near, e) / NEAR) * PUFF.near, near, along(near, e.clientX, e.clientY));
@@ -741,8 +740,8 @@
   // ---------- Khởi động ----------
   const setEdges = (v) => { edges = paused ? {} : v || {}; if (gate && !edges[gate.side]) closeGate(); mount(); drawStrips(); };
   const setMine = (v) => { myCursor = clean(v); };
-  chrome.storage.local.get(['edges', 'cursor', 'knowsBack']).then((r) => { knowsBack = !!r.knowsBack; setEdges(r.edges); setMine(r.cursor); });
-  chrome.storage.onChanged.addListener((c, area) => { if (area !== 'local') return; if (c.knowsBack) knowsBack = !!c.knowsBack.newValue; if (c.edges) setEdges(c.edges.newValue); if (c.cursor) setMine(c.cursor.newValue); });
+  chrome.storage.local.get(['edges', 'cursor', 'knowsBack', 'needShift']).then((r) => { needShift = r.needShift !== false; knowsBack = !!r.knowsBack; setEdges(r.edges); setMine(r.cursor); });
+  chrome.storage.onChanged.addListener((c, area) => { if (area !== 'local') return; if (c.needShift) needShift = c.needShift.newValue !== false; if (c.knowsBack) knowsBack = !!c.knowsBack.newValue; if (c.edges) setEdges(c.edges.newValue); if (c.cursor) setMine(c.cursor.newValue); });
   // Trang được Back/Forward khôi phục nguyên trạng thái cũ: hỏi lại xem còn bị điều khiển không.
   on(window, 'pageshow', async (e) => {
     if (!e.persisted) return;

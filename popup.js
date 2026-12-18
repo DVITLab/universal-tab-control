@@ -3,6 +3,7 @@ const W = 88, H = 50, GAP = 6;
 const NAMES = { left: 'Left', right: 'Right', top: 'Top', bottom: 'Bottom' };
 let dragging = false;
 let menuFor = null; // id của máy đang mở menu ⋯
+let needShift = true; // phải giữ Shift mới qua cạnh
 let drawn = ''; // trạng thái đang hiển thị, để không vẽ lại khi người dùng đang bấm
 
 async function call(op, args = {}) {
@@ -77,6 +78,13 @@ function enableDrag(node, peer, home) {
   };
 }
 
+// Ký hiệu ⇧ ở chỗ hai thiết bị giáp nhau: qua cạnh này phải giữ Shift.
+function shiftKey(a, b) {
+  const n = make('div', { className: 'key', title: 'Hold Shift to cross', innerHTML: '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1.2 11 6.4H8.4v4H3.6v-4H1Z"/></svg>' });
+  put(n, [(a[0] + b[0] + W) / 2 - 10, (a[1] + b[1] + H) / 2 - 10]);
+  return n;
+}
+
 async function render() {
   if (dragging) return;
   const { me, allow, peers } = await call('state');
@@ -109,10 +117,10 @@ async function render() {
     put(n, home);
     enableDrag(n, p, home);
     return n;
-  }));
-  $('hint').textContent = peers.some((p) => p.side === 'top' || p.side === 'bottom')
-    ? 'Hold Shift to push through the top or bottom edge.'
-    : peers.some((p) => p.side) ? 'Push the pointer through that edge of a web page.' : 'Drag a device to the side it sits on.';
+  }), ...(needShift ? shown.filter((p) => p.online && p.side).map((p) => shiftKey(s.me, s[p.side])) : []));
+  $('hint').textContent = peers.some((p) => p.side)
+    ? (needShift ? 'Hold Shift and push the pointer through that edge.' : 'Push the pointer through that edge of a web page.')
+    : 'Drag a device to the side it sits on.';
   const focus = document.activeElement?.dataset.key;
   $('list').replaceChildren(...peers.map(row));
   if (focus) document.querySelector(`[data-key="${CSS.escape(focus)}"]`)?.focus();
@@ -188,6 +196,18 @@ function setLook(change) {
 }
 $('label').onchange = () => setLook({ label: $('label').checked });
 chrome.storage.local.get('cursor').then((r) => { look = clean(r.cursor); drawLook(); });
+
+const setShift = (on) => {
+  needShift = on;
+  $('shift').checked = on;
+  drawn = '';
+  render().catch(() => {});
+};
+$('shift').onchange = () => {
+  chrome.storage.local.set({ needShift: $('shift').checked });
+  setShift($('shift').checked);
+};
+chrome.storage.local.get('needShift').then((r) => setShift(r.needShift !== false));
 
 $('allow').onchange = act(() => call('allow', { on: $('allow').checked }));
 $('name').onchange = act(async () => {

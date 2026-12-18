@@ -28,6 +28,9 @@
   .slot{display:none;border:1.5px dashed var(--off)}
   .dragging .slot{display:block}
   .slot.hot{border:1.5px solid var(--accent);background:color-mix(in srgb,var(--accent) 18%,transparent)}
+  .key{position:absolute;z-index:1;display:grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--group);color:var(--fg);box-shadow:0 0 0 .5px var(--line),0 1px 3px #00000040}
+  .key svg{width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round}
+  .dragging .key{display:none}
   #hint{margin:7px 4px 0;font-size:11px;color:var(--dim);text-align:center}
   #empty{padding:24px 20px 20px;text-align:center}
   #empty svg{width:56px;height:36px;color:var(--dim)}
@@ -95,6 +98,7 @@
 <div class="group">
   <label class="row"><span style="flex:none">Name</span><input id="name" maxlength="40" aria-label="Name of this device" spellcheck="false"></label>
   <label class="row"><span>Allow control from other devices</span><input type="checkbox" role="switch" id="allow"></label>
+  <label class="row"><span>Hold ⇧ Shift to cross</span><input type="checkbox" role="switch" id="shift" checked></label>
   <details name="more">
     <summary class="row"><span>Pointer</span><span id="preview" aria-hidden="true"></span></summary>
     <div class="more">
