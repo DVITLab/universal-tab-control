@@ -12,7 +12,10 @@
   on(document, 'utc-new-page', () => { life.abort(); host.remove(); });
 
   const SIDES = ['left', 'right', 'top', 'bottom'];
-  let needShift = true; // phải giữ Shift mới qua cạnh, để chuột vẫn ra được thanh tab, Dock hay màn hình khác. Tắt được trong popup
+  // Bật: phải giữ Shift mới qua cạnh, để chuột vẫn ra được thanh tab, Dock hay màn hình khác.
+  // Tắt (trong popup): đẩy là qua, còn giữ Shift thì cạnh bị bỏ qua.
+  let needShift = true;
+  const mayCross = (e) => e.shiftKey === needShift;
   const { clean, svg, ink, shapes } = globalThis.UTC_CURSORS;
   let myCursor = clean(); // kiểu con trỏ của máy này khi sang máy khác
   let edges = {};
@@ -418,7 +421,7 @@
     if (gate) {
       if (leaving && gate.tried) return;
       const { side, tried } = gate;
-      const open = !needShift || e.shiftKey;
+      const open = mayCross(e);
       if (!tried && open && dist(side, e) <= (leaving ? 12 : 1)) {
         closeGate(); // đẩy tiếp qua cạnh
         armed = null;
@@ -429,14 +432,15 @@
     if (armed && dist(armed, e) > 30) armed = null;
     for (const s of SIDES) {
       if (!edges[s] || s === armed || dist(s, e) > (leaving ? 12 : 1)) continue;
-      if (needShift && !e.shiftKey) continue;
+      if (!mayCross(e)) continue;
       armed = s;
       clearTimeout(dwell);
       dwell = 0;
       go(s, ratioOf(s, e), e);
       return;
     }
-    const near = leaving ? null : SIDES.find((s) => edges[s] && s !== armed && dist(s, e) < NEAR);
+    const skip = !needShift && e.shiftKey;
+    const near = leaving || skip ? null : SIDES.find((s) => edges[s] && s !== armed && dist(s, e) < NEAR);
     if (!near) rested = false;
     // Dừng sát mép thì hiện nhãn. Bỏ qua khi đang ở trên thanh cuộn.
     const page = document.documentElement;

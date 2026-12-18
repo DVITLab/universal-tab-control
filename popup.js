@@ -119,7 +119,7 @@ async function render() {
     return n;
   }), ...(needShift ? shown.filter((p) => p.online && p.side).map((p) => shiftKey(s.me, s[p.side])) : []));
   $('hint').textContent = peers.some((p) => p.side)
-    ? (needShift ? 'Hold Shift and push the pointer through that edge.' : 'Push the pointer through that edge of a web page.')
+    ? (needShift ? 'Hold Shift and push the pointer through that edge.' : 'Push the pointer through that edge. Hold Shift to pass by.')
     : 'Drag a device to the side it sits on.';
   const focus = document.activeElement?.dataset.key;
   $('list').replaceChildren(...peers.map(row));
