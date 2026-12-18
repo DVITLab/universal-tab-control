@@ -2,6 +2,7 @@ const $ = (id) => document.getElementById(id);
 const W = 104, H = 62, GAP = 7;
 const NAMES = { left: 'Left', right: 'Right', top: 'Top', bottom: 'Bottom' };
 let dragging = false;
+let menuFor = null; // id của máy đang mở menu ⋯
 let drawn = ''; // trạng thái đang hiển thị, để không vẽ lại khi người dùng đang bấm
 
 async function call(op, args = {}) {
@@ -36,23 +37,34 @@ function sideOf(node) {
   return Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 'left' : 'right') : (dy < 0 ? 'top' : 'bottom');
 }
 
+// Bốn ô đích có mũi tên, chỉ hiện trong lúc kéo; ô sắp thả vào được tô sáng.
+const targets = Object.keys(NAMES).map((side) => make('div', { className: `slot arrow ${side}` }));
+function aim(side) {
+  const at = slots();
+  $('map').classList.toggle('dragging', dragging || side != null);
+  Object.keys(NAMES).forEach((name, i) => {
+    put(targets[i], at[name]);
+    targets[i].classList.toggle('hot', name === side);
+  });
+}
+
 function enableDrag(node, peer, home) {
   node.onpointerdown = (e) => {
     if (!peer.online) return;
     node.setPointerCapture(e.pointerId);
     node.classList.add('drag');
     dragging = true;
+    aim(peer.side);
     const ox = e.clientX - node.offsetLeft, oy = e.clientY - node.offsetTop;
     node.onpointermove = (ev) => {
       put(node, [ev.clientX - ox, ev.clientY - oy]);
-      put($('slot'), slots()[sideOf(node)]);
-      $('slot').style.display = 'block';
+      aim(sideOf(node));
     };
     node.onpointerup = node.onpointercancel = (ev) => {
       node.onpointermove = node.onpointerup = node.onpointercancel = null;
       node.classList.remove('drag');
       dragging = false;
-      $('slot').style.display = 'none';
+      aim(null);
       if (ev.type === 'pointercancel') return put(node, home);
       const side = sideOf(node);
       put(node, slots()[side]);
@@ -62,14 +74,17 @@ function enableDrag(node, peer, home) {
 }
 
 async function render() {
-  if (dragging || $('list').contains(document.activeElement) && document.activeElement.tagName === 'SELECT') return;
-  const { me, allow, peers } = await call('state');
   if (dragging) return;
+  const { me, allow, title, peers } = await call('state');
+  if (dragging) return;
+  $('myTab').textContent = title;
   for (const p of peers) {
-    const small = document.querySelector(`[data-peer="${CSS.escape(p.id)}"] small`);
-    if (small) small.textContent = statusOf(p);
+    const node = document.querySelector(`[data-peer="${CSS.escape(p.id)}"]`);
+    if (!node) continue;
+    node.querySelector('i').textContent = statusOf(p);
+    node.querySelector('small').textContent = tabOf(p);
   }
-  const key = JSON.stringify([me, allow, peers.map((p) => ({ ...p, rtt: 0 }))]);
+  const key = JSON.stringify([me, allow, menuFor, peers.map((p) => ({ ...p, rtt: 0, tab: 0 }))]);
   if (key === drawn) return;
   drawn = key;
   if (document.activeElement !== $('name')) $('name').value = me.name;
@@ -77,11 +92,11 @@ async function render() {
 
   const s = slots();
   const monitor = (cls, name, label) => make('div', { className: `mon ${cls}`, title: `${label}: ${name}` },
-    make('strong', { textContent: label }), make('span', { textContent: name }));
+    make('strong', { textContent: name }), make('span', { textContent: label }));
   const mine = monitor('me', me.name, 'This Tab');
   put(mine, s.me);
   let tray = 0;
-  $('map').replaceChildren($('slot'), mine, ...peers.filter((p) => p.online || p.side).map((p) => {
+  $('map').replaceChildren(...targets, mine, ...peers.filter((p) => p.online || p.side).map((p) => {
     const n = monitor(`peer${p.online ? '' : ' off'}`, p.name, p.online ? 'Other Tab' : 'Offline');
     const home = p.side ? s[p.side] : [6 + 14 * tray, 6 + 8 * tray++];
     put(n, home);
@@ -90,26 +105,54 @@ async function render() {
   }));
   $('hint').textContent = peers.some((p) => p.side === 'top')
     ? 'For a tab on top, hold Shift as you push through.'
-    : peers.some((p) => p.online) ? 'Drag Other Tab to the side you want to push through.' : 'Devices on your account and network appear here.';
+    : peers.some((p) => p.online) ? 'Drag a device to the side you want to push through.' : 'Devices on your account and network appear here.';
+  const focus = document.activeElement?.dataset.key;
   $('list').replaceChildren(...(peers.length ? peers.map(row) : [
-    make('div', { className: 'empty', textContent: 'No other devices yet. Install this extension on your other computer.' }),
+    make('div', { className: 'empty', textContent: 'No other devices online. Install this extension on your other computer.' }),
   ]));
+  if (focus) document.querySelector(`[data-key="${CSS.escape(focus)}"]`)?.focus();
 }
 
-const statusOf = (p) => (p.online ? `Connected${p.rtt == null ? '' : ` · ${p.rtt} ms`}` : 'Offline');
+const statusOf = (p) => (!p.online ? ' · Offline' : !p.side ? ' · Available' : p.rtt == null ? ' · Connected' : ` · ${p.rtt} ms`);
+const tabOf = (p) => (!p.online || !p.tab ? '' : !p.tab.allow ? 'Control is turned off there' : p.tab.title || 'No tab to show');
+
+function button(key, props) {
+  const b = make('button', props);
+  b.dataset.key = key; // để giữ tiêu điểm bàn phím khi vẽ lại
+  return b;
+}
 
 function row(p) {
-  const n = make('div', { className: `row${p.online ? ' on' : ''}` },
-    make('div', { className: 'who' }, make('b', { textContent: p.name, title: p.name }), make('small', { textContent: statusOf(p) })));
+  const open = p.online && menuFor === p.id;
+  const line = make('div', { className: 'row' },
+    make('div', { className: 'who' },
+      make('b', { title: p.name }, p.name, make('i', { textContent: statusOf(p) })),
+      make('small', { textContent: tabOf(p) })));
+  const n = make('div', { className: p.online && p.side ? 'on' : '' }, line);
   n.dataset.peer = p.id;
   if (!p.online) return n;
-  if (p.trusted) n.append(make('button', { textContent: 'Send tab', title: 'Open the current tab on the other device', onclick: act(() => call('sendTab', { id: p.id })) }));
-  const sel = make('select', { ariaLabel: `Position of ${p.name}` },
-    make('option', { value: '', textContent: 'Not used' }),
-    ...Object.entries(NAMES).map(([value, textContent]) => make('option', { value, textContent })));
-  sel.value = p.side || '';
-  sel.onchange = () => { sel.blur(); act(() => call('place', { id: p.id, side: sel.value || null }))(); };
-  n.append(sel);
+  if (p.trusted) {
+    line.append(button(`send-${p.id}`, {
+      textContent: 'Send tab', title: `Open your current tab on ${p.name}`, onclick: act(() => call('sendTab', { id: p.id })),
+    }));
+  }
+  line.append(button(`menu-${p.id}`, {
+    className: 'more-btn', textContent: '•••', ariaLabel: `Options for ${p.name}`, ariaExpanded: String(open),
+    onclick: () => { menuFor = open ? null : p.id; render(); },
+  }));
+  if (open) {
+    const menu = make('div', { className: 'menu', role: 'group', ariaLabel: `Position of ${p.name}` },
+      ...Object.entries(NAMES).map(([side, textContent]) => button(`${side}-${p.id}`, {
+        className: `arrow ${side}`, title: textContent, ariaLabel: textContent, ariaPressed: String(p.side === side), onclick: act(() => call('place', { id: p.id, side })),
+      })));
+    if (p.side) {
+      menu.append(button(`out-${p.id}`, {
+        className: 'out', textContent: 'Disconnect',
+        onclick: act(() => { menuFor = null; return call('place', { id: p.id, side: null }); }),
+      }));
+    }
+    n.append(menu);
+  }
   return n;
 }
 

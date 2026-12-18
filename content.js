@@ -15,21 +15,24 @@
   host.style.cssText = 'all:initial!important;position:fixed!important;inset:0!important;pointer-events:none!important;z-index:2147483647!important';
   const root = host.attachShadow({ mode: 'closed' });
   const style = new CSSStyleSheet();
+  // Frost khi hệ thống ở chế độ sáng, Smoke khi ở chế độ tối.
   style.replaceSync(`
+    :host{--tint:#ffffff59;--panel:linear-gradient(160deg,#ffffffd1,#ffffffa3);--fg:#1b1b1d;--dim:#48484d;--key:#ffffffd9;--rim:#fff;--toast:#ffffffd1;--shadow:#00000026;--sat:1.5;--lens:1.05;--g0:#ffffff8c;--g1:#ffffff59;--g2:#ffffffa6}
+    @media(prefers-color-scheme:dark){:host{--tint:#00000040;--panel:linear-gradient(160deg,#2c2c2ed1,#161617cc);--fg:#fff;--dim:#d2d2d6;--key:#ffffff2b;--rim:#ffffff8c;--toast:#242427d1;--shadow:#00000059;--lens:.9;--g0:#1c1c1ea6;--g1:#2c2c2e8c;--g2:#48484c99}}
     .strip{position:fixed;pointer-events:auto}
     .left,.right{top:0;bottom:0;width:2px}.top,.bottom{left:0;right:0;height:2px}
     .left{left:0}.right{right:0}.top{top:0}.bottom{bottom:0}
     #cursor{position:fixed;left:0;top:0;width:19px;height:19px;display:none;transform-origin:1.6px .8px;will-change:transform;filter:drop-shadow(0 1px 2px #0008)}
-    #shade{position:fixed;inset:0;visibility:hidden;opacity:0;pointer-events:none;cursor:none;display:grid;place-items:center;padding:24px;color:#fff;font-family:system-ui,sans-serif;background:#1a1a1c73;backdrop-filter:blur(22px);transition:opacity .2s}
-    #shade .panel{display:grid;justify-items:center;gap:20px;text-align:center;padding:clamp(28px,4vw,52px) clamp(28px,5vw,72px);border-radius:44px;background:linear-gradient(160deg,#2e2e318c,#1414168c);box-shadow:inset 0 1.5px 0 #ffffff8c,inset 1.5px 0 0 #ffffff2e,inset -1.5px -1.5px 0 #ffffff24,inset 0 24px 48px -28px #ffffff59,0 24px 70px #0000004d}
+    #shade{position:fixed;inset:0;visibility:hidden;opacity:0;pointer-events:none;cursor:none;display:grid;place-items:center;padding:24px;color:var(--fg);font-family:system-ui,sans-serif;background:var(--tint);backdrop-filter:blur(22px) saturate(var(--sat));transition:opacity .2s}
+    #shade .panel{display:grid;justify-items:center;gap:12px;text-align:center;padding:26px 40px;border-radius:30px;background:var(--panel);box-shadow:inset 0 1px 0 var(--rim),inset 0 0 0 .5px var(--rim),0 18px 50px var(--shadow)}
     #shade.hold{visibility:visible;pointer-events:auto}
     #shade.on{opacity:1}
-    #shade .to{font-size:clamp(17px,2vw,24px);font-weight:500;color:#ececee;max-width:70vw;overflow:hidden;text-overflow:ellipsis}
-    #shade .exit{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:.35em;font-size:clamp(34px,5.4vw,68px);line-height:1.15;font-weight:650;letter-spacing:-.02em}
-    #shade kbd{font:inherit;font-size:.8em;letter-spacing:0;padding:.08em .5em .14em;border-radius:.28em;background:#ffffff29;box-shadow:inset 0 1.5px 0 #ffffffb3,inset 0 -1px 0 #ffffff33,0 6px 18px #0003}
-    #shade .alt{font-size:clamp(15px,1.5vw,19px);color:#ececee}
+    #shade .to{font-size:15px;font-weight:500;color:var(--dim);max-width:70vw;overflow:hidden;text-overflow:ellipsis}
+    #shade .exit{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:.35em;font-size:clamp(22px,2.5vw,32px);line-height:1.15;font-weight:650;letter-spacing:-.02em}
+    #shade kbd{font:inherit;font-size:.8em;letter-spacing:0;padding:.08em .5em .14em;border-radius:.28em;background:var(--key);box-shadow:inset 0 1px 0 var(--rim),0 1px 4px var(--shadow),0 0 0 .5px var(--shadow)}
+    #shade .alt{font-size:13px;color:var(--dim)}
     @media(prefers-reduced-motion:reduce){#shade{transition:none}}
-    #note{position:fixed;display:none;font:500 13px/1.4 system-ui,sans-serif;color:#fff;background:#242427b8;backdrop-filter:blur(18px);border-radius:99px;padding:9px 18px;box-shadow:inset 0 1px 0 #ffffff80,inset 0 -1px 0 #ffffff24,0 8px 24px #0004;white-space:nowrap}
+    #note{position:fixed;display:none;font:500 13px/1.4 system-ui,sans-serif;color:var(--fg);background:var(--toast);backdrop-filter:blur(18px) saturate(var(--sat));border-radius:99px;padding:9px 18px;box-shadow:inset 0 1px 0 var(--rim),0 8px 24px var(--shadow);white-space:nowrap}
     #gate{position:fixed;display:none;pointer-events:auto;cursor:pointer;border:0;padding:0;background:none;outline:0}
     #mini{position:fixed;left:0;top:0;width:19px;height:19px;display:none;filter:drop-shadow(0 2px 3px #0007)}
     #mini svg{width:100%;height:100%;animation:nudge .9s ease-in-out infinite alternate}
@@ -39,7 +42,7 @@
     #bulge{width:1px;height:1px;overflow:visible;filter:drop-shadow(0 3px 10px #00000059)}
     #bulge path{fill:url(#um-fill);stroke:url(#um-rim);stroke-width:1.6}
     #bulge .shine{fill:none;stroke:url(#um-shine);stroke-width:5;stroke-linecap:round}
-    #lens{width:80px;height:600px;backdrop-filter:blur(14px) saturate(.75) brightness(1.04)}
+    #lens{width:80px;height:600px;backdrop-filter:blur(14px) saturate(var(--sat)) brightness(var(--lens))}
     textarea{position:fixed;left:50%;top:50%;width:1px;height:1px;opacity:0;border:0;padding:0;resize:none}
   `);
   root.adoptedStyleSheets = [style];
@@ -57,9 +60,9 @@
   const blob = document.createElementNS(svgNS, 'svg');
   blob.id = 'bulge';
   const grad = (id, axis, stops) => `<linearGradient id="${id}" gradientUnits="userSpaceOnUse" ${axis}>${
-    stops.map(([at, color, alpha]) => `<stop offset="${at}" stop-color="${color}" stop-opacity="${alpha}"/>`).join('')}</linearGradient>`;
+    stops.map(([at, color, alpha = 1]) => `<stop offset="${at}" style="stop-color:${color};stop-opacity:${alpha}"/>`).join('')}</linearGradient>`;
   blob.innerHTML = `<defs>${
-    grad('um-fill', 'x1="0" x2="54"', [[0, '#77777c', 0.42], [0.6, '#b9b9bd', 0.32], [1, '#ffffff', 0.45]])
+    grad('um-fill', 'x1="0" x2="54"', [[0, 'var(--g0)'], [0.6, 'var(--g1)'], [1, 'var(--g2)']])
   }${grad('um-rim', 'x1="0" y1="-200" x2="0" y2="200"', [[0, '#ffffff', 0], [0.5, '#ffffff', 1], [1, '#ffffff', 0]])
   }${grad('um-shine', 'x1="0" y1="-110" x2="0" y2="40"', [[0, '#ffffff', 0], [0.5, '#ffffff', 0.75], [1, '#ffffff', 0]])}</defs>`;
   const blobPath = blob.appendChild(document.createElementNS(svgNS, 'path'));
