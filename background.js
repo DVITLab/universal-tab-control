@@ -272,10 +272,9 @@ async function takeTab(tabId, look) {
   let view;
   try { view = await show(); } catch {
     await chrome.scripting.executeScript({ target: { tabId }, files: ['cursors.js', 'content.js'] });
-    await chrome.scripting.executeScript({ target: { tabId, allFrames: true }, files: ['frame.js'] });
     view = await show();
   }
-  chrome.tabs.sendMessage(tabId, { op: 'controlled', on: true }).catch(() => {}); // mọi frame
+  await atMost(1000, blockNativeMenu(tabId));
   return view;
 }
 const hideCursor = (tabId) => {
@@ -388,8 +387,19 @@ function queueMove(m) {
   });
 }
 
+// Không bao giờ chờ một lệnh quá lâu: trang đang chuyển hoặc bị treo có thể không trả lời,
+// và một lệnh kẹt sẽ làm mọi cú bấm sau đó mất tác dụng.
+const atMost = (ms, promise) => Promise.race([promise, new Promise((done) => setTimeout(done, ms))]);
+
+// Bật cờ chặn menu gốc ở mọi frame, kể cả frame vừa được trang tạo thêm.
+async function blockNativeMenu(tabId) {
+  const target = { tabId, allFrames: true };
+  await chrome.scripting.executeScript({ target, files: ['frame.js'], injectImmediately: true }).catch(() => {});
+  await chrome.scripting.executeScript({ target, injectImmediately: true, func: () => { globalThis.__utcControlled = true; } }).catch(() => {});
+}
+
 async function guarded(fn) {
-  try { await fn(); } catch (e) {
+  try { await atMost(2500, fn()); } catch (e) {
     console.warn('[universal-mouse] input', e);
     if (rc && !attached.has(rc.tabId)) await leave('The other tab was closed or stopped control');
   }
@@ -425,7 +435,12 @@ const input = {
       type: m.down ? 'mousePressed' : 'mouseReleased', x: rc.x, y: rc.y, button,
       buttons: rc.buttons, modifiers: mods(m.mod), clickCount: Math.max(1, Math.min(3, num(m.n))),
     };
-    return () => cdp('Input.dispatchMouseEvent', ev);
+    // Trên macOS, Ctrl + bấm trái cũng là bấm phải.
+    const opensMenu = m.down && (button === 'right' || (button === 'left' && rc.mac && ev.modifiers & 2));
+    return async () => {
+      if (opensMenu) await atMost(1000, blockNativeMenu(rc.tabId));
+      await cdp('Input.dispatchMouseEvent', ev);
+    };
   },
   w(m) {
     const ev = { type: 'mouseWheel', x: rc.x, y: rc.y, deltaX: num(m.wx), deltaY: num(m.wy), modifiers: mods(m.mod) };

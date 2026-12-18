@@ -60,9 +60,9 @@
   button:active{transform:scale(.97)}
   :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
   #name{display:block;width:calc(100% + 8px);margin:-2px -8px 0;padding:2px 8px;font-weight:600;background:none;border-radius:8px;text-overflow:ellipsis}#name:hover,#name:focus{background:var(--glass)}
-  #allow{appearance:none;width:44px;height:26px;padding:0;background:var(--off);position:relative;cursor:pointer;transition:background .2s;box-shadow:inset 0 1px 3px var(--shade),0 0 0 .5px var(--edge)}
-  #allow::after{content:"";position:absolute;width:24px;height:20px;left:3px;top:3px;border-radius:99px;background:var(--knob);box-shadow:0 1px 4px #0004;transition:left .2s cubic-bezier(.2,.8,.2,1)}
-  #allow:checked{background:var(--me)}#allow:checked::after{left:17px;background:var(--knobOn)}
+  #allow,#label{appearance:none;width:44px;height:26px;padding:0;background:var(--off);position:relative;cursor:pointer;transition:background .2s;box-shadow:inset 0 1px 3px var(--shade),0 0 0 .5px var(--edge)}
+  #allow::after,#label::after{content:"";position:absolute;width:24px;height:20px;left:3px;top:3px;border-radius:99px;background:var(--knob);box-shadow:0 1px 4px #0004;transition:left .2s cubic-bezier(.2,.8,.2,1)}
+  #allow:checked,#label:checked{background:var(--me)}#allow:checked::after,#label:checked::after{left:17px;background:var(--knobOn)}
   label.row>span{flex:1}
   summary{padding:14px 15px;border-radius:18px}
   .more{padding:0 15px 15px}.more p{margin:0 0 10px;color:var(--dim);font-size:12px}.more p:empty{display:none}
@@ -75,6 +75,7 @@
   .picks{display:flex;justify-content:space-between;margin-bottom:10px}
   #shapes button{width:54px;height:44px;padding:0;display:grid;place-items:center;border-radius:13px}
   #shapes button[aria-pressed=true]{outline:2px solid var(--accent)}
+  .row.flat{padding:0;min-height:32px}
   #colors button{width:30px;height:30px;padding:0;border-radius:50%;background:var(--c);backdrop-filter:none;box-shadow:inset 0 0 0 1px #ffffff40}
   #colors button[aria-pressed=true]{outline:2px solid var(--accent);outline-offset:2px}
   .who small{display:block;font-size:11.5px;color:var(--dim)}.who small:empty{display:none}
@@ -107,6 +108,7 @@
   <div class="more">
     <div class="picks" id="shapes" role="group" aria-label="Pointer shape"></div>
     <div class="picks" id="colors" role="group" aria-label="Pointer color"></div>
+    <label class="row flat"><span>Show this device’s name</span><input type="checkbox" role="switch" id="label"></label>
   </div>
 </details>
 <details class="card glass" style="margin:0">

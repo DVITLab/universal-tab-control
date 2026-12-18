@@ -1,17 +1,33 @@
-// Runs in every frame. While this tab is being controlled, replaces Chrome's own context menu,
-// which the virtual pointer can't reach, with the one drawn by content.js.
+// Runs in every frame. While this tab is being controlled, Chrome's own context menu must never open:
+// the virtual pointer can't reach it, and an open one blocks all further input.
 (() => {
-  if (globalThis.__universalMouseFrame) return;
-  globalThis.__universalMouseFrame = true;
-  let controlled = false;
-  chrome.runtime.onMessage.addListener((m) => { if (m.op === 'controlled') controlled = m.on; });
-  chrome.runtime.sendMessage({ to: 'bg', op: 'hello' }).then((p) => { if (p) controlled = true; }).catch(() => {});
+  if (globalThis.__utcFrame) return;
+  globalThis.__utcFrame = true;
+  // background.js also sets this flag directly, right before every right-click.
+  globalThis.__utcControlled ??= false;
+  const sync = () => chrome.runtime.sendMessage({ to: 'bg', op: 'hello' })
+    .then((p) => { globalThis.__utcControlled = !!p; }).catch(() => {});
+  chrome.runtime.onMessage.addListener((m) => { if (m.op === 'controlled') globalThis.__utcControlled = m.on; });
+  sync();
+  addEventListener('pageshow', (e) => { if (e.persisted) sync(); }); // restored by Back/Forward
 
-  // Bubble phase: if the page shows its own menu it has already called preventDefault by now.
+  // First in line, so nothing the page does can let the native menu through.
   addEventListener('contextmenu', (e) => {
-    if (!controlled || !e.isTrusted || e.defaultPrevented) return;
+    if (!globalThis.__utcControlled || !e.isTrusted) return;
     e.preventDefault();
+    e.stopImmediatePropagation();
     const path = e.composedPath().filter((n) => n instanceof Element);
+    const target = path[0];
+    if (!target) return;
+    // Offer the page a copy of the event. If it cancels it, it has a menu of its own.
+    const copy = new PointerEvent('contextmenu', {
+      bubbles: true, cancelable: true, composed: true, view: window, detail: e.detail,
+      clientX: e.clientX, clientY: e.clientY, screenX: e.screenX, screenY: e.screenY,
+      ctrlKey: e.ctrlKey, shiftKey: e.shiftKey, altKey: e.altKey, metaKey: e.metaKey,
+      button: e.button, buttons: e.buttons, pointerId: e.pointerId, pointerType: e.pointerType, isPrimary: true,
+    });
+    if (!target.dispatchEvent(copy)) return;
+
     const link = path.find((n) => n.matches('a[href],area[href]'));
     const image = path.find((n) => n.matches('img'));
     const field = path.find((n) => n.matches('input,textarea'));
@@ -25,5 +41,5 @@
       image: image?.currentSrc || image?.src || '',
       editable: editable || path.some((n) => n.isContentEditable), selected,
     }).catch(() => {});
-  });
+  }, true);
 })();

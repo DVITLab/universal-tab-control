@@ -169,6 +169,8 @@ function drawLook() {
     return b;
   }));
   $('preview').innerHTML = svg(look, 22);
+  $('label').checked = look.label;
+  if (!look.label) return;
   const tag = make('b', { textContent: $('name').value || 'This device' });
   tag.style.cssText = `background:${look.color};color:${ink(look.color)}`;
   $('preview').append(tag);
@@ -180,6 +182,7 @@ function setLook(change) {
   drawLook();
   if (focus) document.querySelector(`[data-key="${CSS.escape(focus)}"]`)?.focus();
 }
+$('label').onchange = () => setLook({ label: $('label').checked });
 chrome.storage.local.get('cursor').then((r) => { look = clean(r.cursor); drawLook(); });
 
 $('allow').onchange = act(() => call('allow', { on: $('allow').checked }));

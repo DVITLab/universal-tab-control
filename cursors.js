@@ -11,11 +11,12 @@ globalThis.UTC_CURSORS ??= (() => {
     ring: { name: 'Ring', tip: [12, 12], draw: (c) => `<circle cx="12" cy="12" r="8.5" fill="${c}" fill-opacity=".2" stroke="#fff" stroke-width="5.4"/><circle cx="12" cy="12" r="8.5" fill="none" stroke="${c}" stroke-width="3"/><circle cx="12" cy="12" r="2.4" fill="${c}"/>` },
   };
   const colors = { Blue: '#1f6feb', Purple: '#7c3aed', Pink: '#db2777', Red: '#dc2626', Orange: '#ea580c', Green: '#15803d', Graphite: '#27272a' };
-  const base = { shape: 'arrow', color: colors.Blue };
+  const base = { shape: 'arrow', color: colors.Blue, label: true };
   // Settings can come from the other device, so only known values get through.
   const clean = (v) => ({
     shape: Object.hasOwn(shapes, v?.shape) ? v.shape : base.shape,
     color: Object.values(colors).includes(v?.color) ? v.color : base.color,
+    label: v?.label !== false,
   });
   const svg = ({ shape, color }, size = 26) =>
     `<svg width="${size}" height="${size}" viewBox="0 0 24 24" style="display:block;overflow:visible" aria-hidden="true">${shapes[shape].draw(color)}</svg>`;

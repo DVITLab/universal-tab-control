@@ -564,9 +564,11 @@ showGuide(target.name, side);
     ptr.innerHTML = svg(look, size);
     ptr.style.cssText = `left:${-tx}px;top:${-ty}px;transform-origin:${tx}px ${ty}px`;
     cursor.replaceChildren(ptr);
+    nameTag = null;
+    if (!look.label) return;
     nameTag = document.createElement('div');
     nameTag.className = 'name';
-    nameTag.textContent = v?.name || 'Other device'; // luôn hiện, để biết máy nào đang điều khiển
+    nameTag.textContent = v?.name || 'Other device';
     nameTag.style.background = look.color;
     nameTag.style.color = ink(look.color);
     cursor.append(nameTag);
@@ -641,6 +643,14 @@ showGuide(target.name, side);
   const setMine = (v) => { myCursor = clean(v); drawMini(); };
   chrome.storage.local.get(['edges', 'cursor']).then((r) => { setEdges(r.edges); setMine(r.cursor); });
   chrome.storage.onChanged.addListener((c, area) => { if (area !== 'local') return; if (c.edges) setEdges(c.edges.newValue); if (c.cursor) setMine(c.cursor.newValue); });
+  // Trang được Back/Forward khôi phục nguyên trạng thái cũ: hỏi lại xem còn bị điều khiển không.
+  addEventListener('pageshow', async (e) => {
+    if (!e.persisted) return;
+    const p = await toBg({ op: 'hello' });
+    if (p) dress(p.look);
+    showCursor(!!p);
+    if (p) { moveCursor(p.x, p.y); toBg({ op: 'view', w: innerWidth, h: innerHeight }); }
+  });
   addEventListener('DOMContentLoaded', () => { mount(); drawStrips(); });
   addEventListener('load', drawStrips);
   // Trang vừa chuyển trong lúc bị điều khiển: vẽ lại con trỏ.
