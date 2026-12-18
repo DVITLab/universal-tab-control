@@ -42,7 +42,7 @@
     #cursor .ptr{transition:transform .08s}
     #cursor.down .ptr{transform:scale(.85)}
     #cursor .name{padding:4px 11px 5px;border-radius:99px;font:600 12px/1.3 system-ui,sans-serif;white-space:nowrap;max-width:180px;overflow:hidden;text-overflow:ellipsis}
-    #cursor.menu .name{visibility:hidden}
+    #cursor.quiet .name{visibility:hidden}
     #shade{position:fixed;inset:0;visibility:hidden;opacity:0;pointer-events:none;cursor:none;display:flex;flex-direction:column-reverse;align-items:center;gap:8px;padding:24px;color:var(--fg);font:500 13px/1.3 system-ui,sans-serif;background:#00000026;transition:opacity .2s,visibility 0s .2s}
     #shade.hold{visibility:visible;opacity:1;pointer-events:auto;transition:opacity .2s}
     #shade.up{flex-direction:column}
@@ -186,7 +186,7 @@
     veil.style.display = menu.style.display = 'block';
     menu.scrollTop = 0;
     menuOpen = true;
-    cursor.classList.add('menu'); // nhãn tên không che menu
+    cursor.classList.add('quiet'); // nhãn tên không che menu
     const w = menu.offsetWidth, h = menu.offsetHeight;
     menu.style.left = `${Math.max(8, m.x + 3 + w > innerWidth - 8 ? m.x - w - 3 : m.x + 3)}px`;
     menu.style.top = `${Math.max(8, Math.min(m.y + 3, innerHeight - h - 8))}px`;
@@ -202,7 +202,7 @@
   function closeMenu() {
     menuOpen = false;
     veil.style.display = menu.style.display = 'none';
-    cursor.classList.remove('menu');
+    cursor.classList.remove('quiet');
   }
   globalThis.__utcCloseMenu = closeMenu; // frame.js gọi trước mỗi lần bấm phải
   function copyText(text) {
