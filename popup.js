@@ -75,16 +75,14 @@ function enableDrag(node, peer, home) {
 
 async function render() {
   if (dragging) return;
-  const { me, allow, title, peers } = await call('state');
+  const { me, allow, peers } = await call('state');
   if (dragging) return;
-  $('myTab').textContent = title;
   for (const p of peers) {
     const node = document.querySelector(`[data-peer="${CSS.escape(p.id)}"]`);
     if (!node) continue;
     node.querySelector('i').textContent = statusOf(p);
-    node.querySelector('small').textContent = tabOf(p);
   }
-  const key = JSON.stringify([me, allow, menuFor, peers.map((p) => ({ ...p, rtt: 0, tab: 0 }))]);
+  const key = JSON.stringify([me, allow, menuFor, peers.map((p) => ({ ...p, rtt: 0 }))]);
   if (key === drawn) return;
   drawn = key;
   if (document.activeElement !== $('name')) $('name').value = me.name;
@@ -114,7 +112,6 @@ async function render() {
 }
 
 const statusOf = (p) => (!p.online ? ' · Offline' : !p.side ? ' · Available' : p.rtt == null ? ' · Connected' : ` · ${p.rtt} ms`);
-const tabOf = (p) => (!p.online || !p.tab ? '' : !p.tab.allow ? 'Control is turned off there' : p.tab.title || 'No tab to show');
 
 function button(key, props) {
   const b = make('button', props);
@@ -126,8 +123,7 @@ function row(p) {
   const open = p.online && menuFor === p.id;
   const line = make('div', { className: 'row' },
     make('div', { className: 'who' },
-      make('b', { title: p.name }, p.name, make('i', { textContent: statusOf(p) })),
-      make('small', { textContent: tabOf(p) })));
+      make('b', { title: p.name }, p.name, make('i', { textContent: statusOf(p) }))));
   const n = make('div', { className: p.online && p.side ? 'on' : '' }, line);
   n.dataset.peer = p.id;
   if (!p.online) return n;

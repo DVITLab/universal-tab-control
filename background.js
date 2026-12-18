@@ -173,40 +173,8 @@ function place(id, side) {
     if (side) { layout[side] = id; trusted[id] = true; } else delete trusted[id];
     await setLocal({ layout, trusted });
     await refreshEdges();
-    if (side) shareTitle();
   });
 }
-
-// ---------- Tab đang mở ----------
-// Chỉ gửi cho máy đã ghép, không gửi tab ẩn danh, và không gửi khi đang tắt cho phép điều khiển.
-async function activeTitle() {
-  const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
-  return tab && !tab.incognito ? String(tab.title || '').slice(0, 120) : '';
-}
-let titleTimer;
-function shareTitle() {
-  clearTimeout(titleTimer);
-  titleTimer = setTimeout(async () => {
-    try {
-      const { trusted, allow } = await getLocal();
-      const ids = (await off('status')).filter((id) => trusted[id]);
-      if (!ids.length) return;
-      const title = allow ? await activeTitle() : '';
-      for (const id of ids) await sendPeer(id, { t: 'title', title, allow });
-    } catch (e) { console.warn('[universal-mouse] title', e); }
-  }, 250);
-}
-chrome.tabs.onActivated.addListener(shareTitle);
-chrome.tabs.onUpdated.addListener((id, change, tab) => { if (change.title && tab.active) shareTitle(); });
-chrome.windows.onFocusChanged.addListener((id) => { if (id !== chrome.windows.WINDOW_ID_NONE) shareTitle(); });
-
-// Tiêu đề nhận được chỉ nằm trong bộ nhớ (storage.session), mất khi đóng Chrome.
-const getTitles = async () => (await chrome.storage.session.get('titles')).titles || {};
-const setTitle = (id, value) => stateQueue(async () => {
-  const titles = await getTitles();
-  if (value) titles[id] = value; else delete titles[id];
-  await chrome.storage.session.set({ titles });
-});
 
 // ---------- Ghép bằng mã ----------
 const pack = (o) => btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(o))));
@@ -227,16 +195,15 @@ const uiOps = {
     const { layout, trusted, known, allow } = await getLocal();
     const open = await off('status');
     const rtt = await off('rtt');
-    const titles = await getTitles();
     const map = new Map(Object.entries(known).map(([id, k]) => [id, { id, ...k }]));
     for (const d of await listDevices()) map.set(d.id, { ...d, ...known[d.id] });
     return {
-      me, allow, title: await activeTitle(),
+      me, allow,
       // Chỉ liệt kê máy đang nối, hoặc vừa rớt. Bản cài cũ ngừng báo danh (hoặc không ghi phiên bản) nên bị ẩn.
       peers: [...map.values()].filter((p) => p.id !== me.id
         && (open.includes(p.id) || (p.v && Date.now() - p.seen < RECENT))).map((p) => ({
         id: p.id, name: p.name, os: p.os,
-        online: open.includes(p.id), rtt: rtt[p.id] ?? null, trusted: !!trusted[p.id], tab: titles[p.id] || null,
+        online: open.includes(p.id), rtt: rtt[p.id] ?? null, trusted: !!trusted[p.id],
         side: Object.keys(layout).find((s) => layout[s] === p.id) || null,
       })),
     };
@@ -251,12 +218,10 @@ const uiOps = {
   async place({ id, side }) {
     if (side && !isSide(side)) throw new Error('Invalid position');
     await place(id, side);
-    if (!side) await setTitle(id, null);
     await sendPeer(id, side ? { t: 'layout', side: OPP[side] } : { t: 'unlink' });
   },
   async allow({ on }) {
     await setLocal({ allow: !!on });
-    shareTitle();
     if (!on && rc) inputQueue(() => leave('The other device turned control off'));
   },
   async reconnect() { await announce(crypto.randomUUID()); await connectAll(true); },
@@ -348,6 +313,7 @@ async function release() {
   if (!rc) return;
   const s = rc;
   try {
+    if (s.comp) await cdp('Input.insertText', { text: s.comp });
     for (const k of s.held.values()) await cdp('Input.dispatchKeyEvent', { ...k, type: 'keyUp' });
     for (const [button, bit] of [['left', 1], ['right', 2], ['middle', 4]]) {
       if (s.buttons & bit) await cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x: s.x, y: s.y, button, clickCount: 1 });
@@ -453,7 +419,16 @@ const input = {
     return () => { cdp('Input.dispatchMouseEvent', ev).catch(() => {}); };
   },
   k: (m) => () => pressKey(m),
-  text: (m) => () => cdp('Input.insertText', { text: String(m.text).slice(0, 2000) }),
+  text(m) {
+    rc.comp = '';
+    return () => cdp('Input.insertText', { text: String(m.text).slice(0, 2000) });
+  },
+  // Chữ đang ghép của bộ gõ: hiện tạm, sẽ được `text` thay bằng bản chốt.
+  comp(m) {
+    const text = String(m.text).slice(0, 2000);
+    rc.comp = text;
+    return () => cdp('Input.imeSetComposition', { text, selectionStart: text.length, selectionEnd: text.length });
+  },
 };
 
 async function pressKey(m) {
@@ -485,10 +460,9 @@ async function pressKey(m) {
 async function onRemote(id, m) {
   if (m.t === 'enter') return inputQueue(() => enter(id, m));
   if (m.t === 'm' || m.t === 'exit' || Object.hasOwn(input, m.t)) return onInput(id, m);
-  if (m.t === 'hello') { await remember(id, m.name, m.os); shareTitle(); return refreshEdges(); }
-  if (m.t === 'title') return setTitle(id, { title: String(m.title || '').slice(0, 120), allow: m.allow !== false });
+  if (m.t === 'hello') { await remember(id, m.name, m.os); return refreshEdges(); }
   if (m.t === 'layout' && isSide(m.side)) return place(id, m.side);
-  if (m.t === 'unlink') { await setTitle(id, null); return place(id, null); }
+  if (m.t === 'unlink') return place(id, null);
   if (m.t === 'tab' && /^https?:\/\//.test(m.url)) {
     const { trusted, allow } = await getLocal();
     if (trusted[id] && allow) await chrome.tabs.create({ url: m.url });
@@ -517,11 +491,21 @@ chrome.tabs.onActivated.addListener(({ tabId }) => {
   });
 });
 
+async function edgeSend(id, url) {
+  const { trusted } = await getLocal();
+  return !!trusted[id] && /^https?:/.test(url || '') && sendPeer(id, { t: 'tab', url });
+}
+
 // ---------- Định tuyến ----------
 chrome.runtime.onMessage.addListener((m, sender, reply) => {
   if (m.to !== 'bg') return;
   if (!sender.url?.startsWith(chrome.runtime.getURL(''))) {
     // Từ content script: chỉ nhận thông tin khung nhìn của tab đang bị điều khiển.
+    // Nút gửi tab trên cạnh phồng. URL lấy từ chính tab gửi, không tin nội dung tin nhắn.
+    if (m.op === 'edge-send' && sender.tab && sender.frameId === 0) {
+      edgeSend(m.id, sender.tab.url).then((ok) => reply({ ok }), () => reply({ ok: false }));
+      return true;
+    }
     if (!sender.tab || rc?.tabId !== sender.tab.id) { reply(null); return; }
     if (m.op === 'view') { rc.w = num(m.w); rc.h = num(m.h); }
     reply({ x: rc.x, y: rc.y });
@@ -530,7 +514,6 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
   if (m.op === 'remote') { onRemote(m.id, m.msg).catch((e) => console.warn('[universal-mouse]', e)); return; }
   if (m.op === 'status') {
     if (!m.open && rc?.peer === m.id) inputQueue(release);
-    if (!m.open) setTitle(m.id, null);
     // Rớt mạng: tìm lại ngay, không đợi nhịp 5 phút.
     if (!m.open) setTimeout(() => announce().then(() => connectAll(false)).catch(() => {}), 2000);
     refreshEdges();
