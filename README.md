@@ -1,24 +1,26 @@
-# Universal Mouse
+# Universal Tab Control
 
-Extension Chrome: đẩy chuột qua cạnh trang web để điều khiển Chrome trên máy khác. Không cần app cài thêm, không cần server.
+A Chrome extension: push your pointer through the edge of a tab to control the open tab on your other computer. It works inside tab content only, not the whole screen. No companion app, no server.
 
-## Cài đặt (làm trên cả 2 máy)
-1. Chép nguyên thư mục này sang máy kia. Giữ dòng `key` trong `manifest.json`: 2 máy phải có cùng ID extension.
-2. Mở `chrome://extensions`, bật **Developer mode**, bấm **Load unpacked**, chọn thư mục.
-3. Đăng nhập Chrome cùng tài khoản và bật Sync (có mục Extensions).
-4. Mở popup ở máy A, kéo máy B vào cạnh mong muốn. Ở máy B mở popup, bấm **Cho phép**.
-5. Trên một trang web, đẩy chuột qua cạnh đó. Đẩy ngược lại hoặc nhấn `Esc` để về.
+## Install (on both computers)
+1. Clone this repo. Keep the `key` line in `manifest.json`: both computers must share the same extension ID.
+2. Open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked**, and choose the folder.
+3. Sign in to Chrome with the same Google account and turn on Sync, including Extensions.
+4. Open the popup and drag **Other Tab** to the side you want. The other computer accepts automatically. To block it, turn off **Allow control of this tab** there.
+5. On any web page, push the pointer through that edge. Push back or press `Esc` to return.
 
-Nếu 2 máy không tự thấy nhau, mở mục "Không tự thấy máy kia?" trong popup để ghép bằng mã.
+If the computers don't find each other, open **Can't find your other device?** in the popup and pair with a code.
 
-## Cấu trúc
-- `content.js`: phát hiện cạnh, giữ chuột (Pointer Lock), chuyển sự kiện, vẽ con trỏ ảo
-- `offscreen.js`: kết nối WebRTC
-- `background.js`: tìm máy qua `storage.sync`, phân quyền, phát lại sự kiện bằng `chrome.debugger`
-- `popup.*`: sắp xếp màn hình
+To update, run `git pull` and reload the extension on both computers.
 
-## Giới hạn
-- Chỉ trong nội dung trang web; không dùng được ở `chrome://`, Chrome Web Store, thanh tab.
-- Phím tắt của Chrome/hệ điều hành (như Cmd+T, Cmd+W) vẫn tác động lên máy chính.
-- Clipboard chưa dùng chung.
-- Mạng wifi chặn các máy thấy nhau (wifi khách, một số công ty) sẽ không kết nối được.
+## Files
+- `content.js`: edge detection, pointer lock, event forwarding, virtual pointer
+- `offscreen.js`: WebRTC connection
+- `background.js`: device discovery via `storage.sync`, permissions, input replay via `chrome.debugger`
+- `popup.*`: tab arrangement and settings
+
+## Limits
+- Web pages only: not `chrome://` pages, the Chrome Web Store, or the tab strip.
+- Browser and system shortcuts (such as Cmd+T and Cmd+W) still act on the computer you're typing on.
+- The clipboard isn't shared.
+- Networks that isolate devices (guest and some office Wi-Fi) block the connection.

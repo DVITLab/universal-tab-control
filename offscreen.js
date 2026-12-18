@@ -16,7 +16,7 @@ function closePeer(id) {
 
 function down(p) {
   p.open = false;
-  if (capture?.peer === p.id) capture.port.postMessage({ t: 'leave', reason: 'Mất kết nối với máy kia' });
+  if (capture?.peer === p.id) capture.port.postMessage({ t: 'leave', reason: 'Lost connection to the other device' });
   bg({ op: 'status', id: p.id, open: false });
 }
 
@@ -43,6 +43,8 @@ function useChannel(p, dc) {
   dc.onmessage = (e) => {
     let msg;
     try { msg = JSON.parse(e.data); } catch { return; }
+    p.heard = Date.now();
+    if (msg.t === 'ping') { p.pings = true; return; }
     if (['entered', 'refused', 'leave'].includes(msg.t)) {
       if (capture?.peer === p.id) capture.port.postMessage(msg);
     } else {
@@ -76,6 +78,20 @@ function gathered(pc) {
     });
   });
 }
+
+// Phát hiện sớm máy kia tắt hoặc ngủ, thay vì chờ WebRTC tự báo (khoảng 15 giây).
+let lastTick = Date.now();
+setInterval(() => {
+  const now = Date.now();
+  const slept = now - lastTick > 5000; // chính máy này vừa ngủ dậy: cho máy kia thêm thời gian
+  lastTick = now;
+  for (const p of [...peers.values()]) {
+    if (!p.open) continue;
+    if (slept) p.heard = now;
+    send(p.id, { t: 'ping' });
+    if (p.pings && now - p.heard > 6000) closePeer(p.id);
+  }
+}, 1500);
 
 const ops = {
   init(m) { me = m.me; return true; },
@@ -152,7 +168,7 @@ chrome.runtime.onConnect.addListener((port) => {
       capture = { port, peer: msg.peer };
       if (!send(msg.peer, { t: 'enter', sid: msg.sid, side: msg.side, ratio: msg.ratio, os: me.os })) {
         capture = null;
-        port.postMessage({ t: 'refused', reason: 'Máy kia không còn kết nối' });
+        port.postMessage({ t: 'refused', reason: 'The other device is no longer connected' });
       }
     } else if (capture?.port === port) {
       send(capture.peer, msg);

@@ -1,14 +1,15 @@
 {
   "manifest_version": 3,
-  "name": "Universal Mouse",
-  "version": "0.2.1",
-  "description": "Đẩy chuột qua cạnh trang để điều khiển Chrome trên máy khác cùng tài khoản Google, cùng mạng.",
+  "name": "Universal Tab Control",
+  "version": "0.3.0",
+  "description": "Push your pointer through the edge of a tab to control the open tab on your other computer.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAmXN8CLuJ49vlQ6cWLOe1L99cKGuBrQGVtUtu0YdZDmaTds0lTvhx+cwg9v88oVM9zcAGgRSsBIev1q5wcMqGxBgkqqwEwFju0S4AiO/2orjyQ1po6x5PIMW+pkB48a1YzUHs8jxztGJrSh0ndwrE+eDzLU8H2x+63p1cr9H87zwB15epjUTHWQmZp7jumdvF2Frm3EWEBKAPxwQzUJWBuCjqHld0z7JKxr/5YyfUr5TI+DDAGxbXJLo7He2kpi3avEwTDpiCD1CLv9Cl4jEhr+P6DpJRdB5+bBOwfykGOsbNwLAFYKLe5NU/KnCV/udaZwFevp/FZFCHmiJ48lghPwIDAQAB",
   "minimum_chrome_version": "118",
   "permissions": ["storage", "offscreen", "debugger", "tabs", "scripting", "alarms"],
   "host_permissions": ["<all_urls>"],
+  "icons": { "16": "icons/16.png", "32": "icons/32.png", "48": "icons/48.png", "128": "icons/128.png" },
   "background": { "service_worker": "background.js" },
-  "action": { "default_popup": "popup.html", "default_title": "Universal Mouse" },
+  "action": { "default_popup": "popup.html", "default_icon": { "16": "icons/16.png", "32": "icons/32.png" }, "default_title": "Universal Tab Control" },
   "content_scripts": [
     { "matches": ["<all_urls>"], "js": ["content.js"], "run_at": "document_start" }
   ]

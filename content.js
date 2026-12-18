@@ -19,10 +19,27 @@
     .strip{position:fixed;pointer-events:auto}
     .left,.right{top:0;bottom:0;width:2px}.top,.bottom{left:0;right:0;height:2px}
     .left{left:0}.right{right:0}.top{top:0}.bottom{bottom:0}
-    #cursor{position:fixed;left:0;top:0;width:24px;height:24px;display:none;will-change:transform;filter:drop-shadow(0 1px 2px #0008)}
-    #shade{position:fixed;inset:0;display:none;background:#0b122066;pointer-events:auto;cursor:none}
-    #note{position:fixed;display:none;font:500 14px/1.4 system-ui,sans-serif;color:#fff;background:#1c2536;border:0;border-radius:10px;padding:10px 16px;box-shadow:0 4px 16px #0006}
-    #note.click{pointer-events:auto;cursor:pointer;background:#1f6feb}
+    #cursor{position:fixed;left:0;top:0;width:19px;height:19px;display:none;transform-origin:1.6px .8px;will-change:transform;filter:drop-shadow(0 1px 2px #0008)}
+    #shade{position:fixed;inset:0;visibility:hidden;opacity:0;pointer-events:none;cursor:none;display:grid;place-items:center;padding:24px;color:#fff;font-family:system-ui,sans-serif;background:#1a1a1c73;backdrop-filter:blur(22px);transition:opacity .2s}
+    #shade .panel{display:grid;justify-items:center;gap:20px;text-align:center;padding:clamp(28px,4vw,52px) clamp(28px,5vw,72px);border-radius:44px;background:linear-gradient(160deg,#2e2e318c,#1414168c);box-shadow:inset 0 1.5px 0 #ffffff8c,inset 1.5px 0 0 #ffffff2e,inset -1.5px -1.5px 0 #ffffff24,inset 0 24px 48px -28px #ffffff59,0 24px 70px #0000004d}
+    #shade.hold{visibility:visible;pointer-events:auto}
+    #shade.on{opacity:1}
+    #shade .to{font-size:clamp(17px,2vw,24px);font-weight:500;color:#ececee;max-width:70vw;overflow:hidden;text-overflow:ellipsis}
+    #shade .exit{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:.35em;font-size:clamp(34px,5.4vw,68px);line-height:1.15;font-weight:650;letter-spacing:-.02em}
+    #shade kbd{font:inherit;font-size:.8em;letter-spacing:0;padding:.08em .5em .14em;border-radius:.28em;background:#ffffff29;box-shadow:inset 0 1.5px 0 #ffffffb3,inset 0 -1px 0 #ffffff33,0 6px 18px #0003}
+    #shade .alt{font-size:clamp(15px,1.5vw,19px);color:#ececee}
+    @media(prefers-reduced-motion:reduce){#shade{transition:none}}
+    #note{position:fixed;display:none;font:500 13px/1.4 system-ui,sans-serif;color:#fff;background:#242427b8;backdrop-filter:blur(18px);border-radius:99px;padding:9px 18px;box-shadow:inset 0 1px 0 #ffffff80,inset 0 -1px 0 #ffffff24,0 8px 24px #0004;white-space:nowrap}
+    #gate{position:fixed;display:none;pointer-events:auto;cursor:pointer;border:0;padding:0;background:none;outline:0}
+    #mini{position:fixed;left:0;top:0;width:19px;height:19px;display:none;filter:drop-shadow(0 2px 3px #0007)}
+    #mini svg{width:100%;height:100%;animation:nudge .9s ease-in-out infinite alternate}
+    @keyframes nudge{from{transform:scale(1)}to{transform:scale(1.14)}}
+    @media(prefers-reduced-motion:reduce){#mini svg{animation:none}}
+    #bulge,#lens{position:fixed;left:0;top:0;transform-origin:0 0;display:none}
+    #bulge{width:1px;height:1px;overflow:visible;filter:drop-shadow(0 3px 10px #00000059)}
+    #bulge path{fill:url(#um-fill);stroke:url(#um-rim);stroke-width:1.6}
+    #bulge .shine{fill:none;stroke:url(#um-shine);stroke-width:5;stroke-linecap:round}
+    #lens{width:80px;height:600px;backdrop-filter:blur(14px) saturate(.75) brightness(1.04)}
     textarea{position:fixed;left:50%;top:50%;width:1px;height:1px;opacity:0;border:0;padding:0;resize:none}
   `);
   root.adoptedStyleSheets = [style];
@@ -31,10 +48,118 @@
   const ime = el('textarea', 'ime');
   ime.tabIndex = -1;
   ime.setAttribute('aria-hidden', 'true');
-  const note = el('button', 'note');
-  note.tabIndex = -1;
+  const note = el('div', 'note');
   const cursor = el('div', 'cursor');
-  cursor.innerHTML = '<svg width="24" height="24" viewBox="0 0 24 24"><path d="M2 1v18l4.7-4.4 3 6.9 3.1-1.3-3-6.8H16z" fill="#1f6feb" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/></svg>';
+  cursor.innerHTML = '<svg width="19" height="19" style="display:block" viewBox="0 0 24 24"><path d="M2 1v18l4.7-4.4 3 6.9 3.1-1.3-3-6.8H16z" fill="#1f6feb" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/></svg>';
+
+  // Phần cạnh tab phồng lên khi con trỏ đẩy qua, giống Universal Control.
+  const svgNS = 'http://www.w3.org/2000/svg';
+  const blob = document.createElementNS(svgNS, 'svg');
+  blob.id = 'bulge';
+  const grad = (id, axis, stops) => `<linearGradient id="${id}" gradientUnits="userSpaceOnUse" ${axis}>${
+    stops.map(([at, color, alpha]) => `<stop offset="${at}" stop-color="${color}" stop-opacity="${alpha}"/>`).join('')}</linearGradient>`;
+  blob.innerHTML = `<defs>${
+    grad('um-fill', 'x1="0" x2="54"', [[0, '#77777c', 0.42], [0.6, '#b9b9bd', 0.32], [1, '#ffffff', 0.45]])
+  }${grad('um-rim', 'x1="0" y1="-200" x2="0" y2="200"', [[0, '#ffffff', 0], [0.5, '#ffffff', 1], [1, '#ffffff', 0]])
+  }${grad('um-shine', 'x1="0" y1="-110" x2="0" y2="40"', [[0, '#ffffff', 0], [0.5, '#ffffff', 0.75], [1, '#ffffff', 0]])}</defs>`;
+  const blobPath = blob.appendChild(document.createElementNS(svgNS, 'path'));
+  const shine = blob.appendChild(document.createElementNS(svgNS, 'path'));
+  shine.setAttribute('class', 'shine');
+  // Lớp kính làm mờ nội dung trang phía sau, cắt theo đúng hình phồng.
+  const LENS = 300; // nửa chiều dài tối đa
+  const lens = root.insertBefore(document.createElement('div'), cursor);
+  lens.id = 'lens';
+  root.insertBefore(blob, cursor);
+  // Con chuột xanh nằm chờ trong phần phồng khi cần một cú click.
+  const mini = root.insertBefore(document.createElement('div'), cursor);
+  mini.id = 'mini';
+  mini.append(cursor.firstChild.cloneNode(true));
+  const calm = matchMedia('(prefers-reduced-motion: reduce)');
+  const bulge = { side: 'left', at: 0, depth: 0, v: 0, goal: 0, raf: 0 };
+  // goal: độ phồng muốn đạt tới (px). from: phồng sẵn chừng này rồi mới nảy về goal.
+  function bulgeTo(goal, side, at, from) {
+    if (!goal && from == null && !bulge.depth && !bulge.raf) return;
+    if (side) {
+      if (side !== bulge.side) bulge.depth = bulge.v = 0;
+      bulge.side = side;
+      bulge.at = at;
+    }
+    if (from != null) bulge.depth = from;
+    bulge.goal = goal;
+    mount();
+    bulge.raf ||= requestAnimationFrame(stepBulge);
+  }
+  function stepBulge() {
+    bulge.raf = 0;
+    bulge.v = (bulge.v + (bulge.goal - bulge.depth) * 0.22) * 0.68;
+    bulge.depth += bulge.v;
+    if (calm.matches || (Math.abs(bulge.goal - bulge.depth) < 0.1 && Math.abs(bulge.v) < 0.1)) {
+      bulge.depth = bulge.goal;
+      bulge.v = 0;
+    } else bulge.raf = requestAnimationFrame(stepBulge);
+    const d = Math.max(0, bulge.depth), n = 110 + d * 2.6, p = bulge.at;
+    blob.style.display = d > 0.2 ? 'block' : 'none';
+    const shape = (y) => `M-2 ${y - n}C0 ${y - n * 0.5} ${d} ${y - n * 0.45} ${d} ${y}C${d} ${y + n * 0.45} 0 ${y + n * 0.5} -2 ${y + n}Z`;
+    blobPath.setAttribute('d', shape(0));
+    const k = Math.max(0, d - 7);
+    shine.setAttribute('d', d > 20 ? `M${k * 0.72} ${-n * 0.4}Q${k} ${-n * 0.2} ${k} 0` : '');
+    lens.style.display = blob.style.display;
+    lens.style.clipPath = `path("${shape(LENS)}")`;
+    const c = d * 0.5;
+    const [mx, my] = { left: [c, p], right: [innerWidth - c, p], top: [p, c], bottom: [p, innerHeight - c] }[bulge.side];
+    mini.style.transform = `translate(${mx - 7}px,${my - 9}px)`;
+    const place = `matrix(${{
+      left: [1, 0, 0, 1, 0, p], right: [-1, 0, 0, 1, innerWidth, p],
+      top: [0, 1, 1, 0, p, 0], bottom: [0, -1, 1, 0, p, innerHeight],
+    }[bulge.side]})`;
+    blob.style.transform = place;
+    lens.style.transform = `${place} translateY(${-LENS}px)`;
+  }
+
+  // Chrome đôi khi đòi một cú click mới cho khóa chuột. Khi đó cạnh phồng hẳn ra,
+  // con trỏ đang nằm sẵn trên nó nên chỉ cần bấm tại chỗ.
+  const gateBtn = root.insertBefore(document.createElement('button'), cursor);
+  gateBtn.id = 'gate';
+  gateBtn.tabIndex = -1;
+  const DEPTH = 54, REACH = 130;
+  let gate = null; // {side, name, timer}
+  function openGate(side, name, e) {
+    gate = { side, name };
+    gateBtn.setAttribute('aria-label', `Go to ${name}`);
+    gateBtn.style.display = mini.style.display = 'block';
+    moveGate(e);
+  }
+  function moveGate(e) {
+    const { side } = gate;
+    clearTimeout(gate.timer);
+    gate.timer = setTimeout(closeGate, 5000);
+    const at = along(side, e.clientX, e.clientY);
+    bulgeTo(DEPTH, side, at);
+    const flat = side === 'left' || side === 'right';
+    const w = flat ? DEPTH : 320, h = flat ? 320 : DEPTH;
+    const x = { left: 0, right: innerWidth - w }[side] ?? at - w / 2;
+    const y = { top: 0, bottom: innerHeight - h }[side] ?? at - h / 2;
+    gateBtn.style.cssText = `display:block;left:${x}px;top:${y}px;width:${w}px;height:${h}px`;
+  }
+  function closeGate() {
+    if (!gate) return;
+    clearTimeout(gate.timer);
+    gate = null;
+    gateBtn.style.display = mini.style.display = 'none';
+    bulgeTo(0);
+  }
+  // Bắt ngay ở window để trang web không thấy cú bấm này (tránh đóng menu, mất con trỏ nhập).
+  for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) {
+    addEventListener(type, (e) => {
+      if (!gate || e.target !== host) return;
+      e.stopImmediatePropagation();
+      e.preventDefault();
+      if (type !== 'click' || !e.isTrusted) return;
+      const { side } = gate;
+      closeGate();
+      go(side, ratioOf(side, e), e);
+    }, true);
+  }
 
   const mount = () => {
     if (document.documentElement && !host.isConnected) document.documentElement.append(host);
@@ -53,26 +178,30 @@
       } else if (!want && strips[s]) { strips[s].remove(); delete strips[s]; }
     }
   }
-  function say(text, { onClick, ms = 3000, x = innerWidth / 2, y = 48 } = {}) {
+  function say(text, { ms = 3000 } = {}) {
     mount();
     clearTimeout(hintTimer);
     note.textContent = text;
-    note.className = onClick ? 'click' : '';
-    note.onclick = onClick || null;
     note.style.display = 'block';
     const r = note.getBoundingClientRect();
-    note.style.left = `${Math.max(8, Math.min(innerWidth - r.width - 8, x - r.width / 2))}px`;
-    note.style.top = `${Math.max(8, Math.min(innerHeight - r.height - 8, y - r.height / 2))}px`;
+    note.style.left = `${Math.max(8, (innerWidth - r.width) / 2)}px`;
+    note.style.top = '28px';
     if (ms) hintTimer = setTimeout(hush, ms);
   }
   const hush = () => { clearTimeout(hintTimer); note.style.display = 'none'; };
 
   // ---------- Phát hiện chạm cạnh ----------
   const dist = (s, e) => ({ left: e.clientX, right: innerWidth - 1 - e.clientX, top: e.clientY, bottom: innerHeight - 1 - e.clientY })[s];
+  const along = (s, x, y) => (s === 'left' || s === 'right' ? y : x);
   const ratioOf = (s, e) => (s === 'left' || s === 'right' ? e.clientY / innerHeight : e.clientX / innerWidth);
 
   function checkEdge(e, leaving) {
     if (!e.isTrusted || cap || controlled || busy || e.buttons) return;
+    if (gate) {
+      if (leaving) return;
+      if (dist(gate.side, e) < REACH && edges[gate.side]) { moveGate(e); return; }
+      closeGate();
+    }
     if (armed && dist(armed, e) > 30) armed = null;
     for (const s of SIDES) {
       if (!edges[s] || s === armed || dist(s, e) > (leaving ? 12 : 1)) continue;
@@ -81,6 +210,9 @@
       go(s, ratioOf(s, e), e);
       return;
     }
+    const near = leaving ? null : SIDES.find((s) => edges[s] && s !== armed && dist(s, e) < 48 && (!NEED_SHIFT[s] || e.shiftKey));
+    if (near) bulgeTo((1 - dist(near, e) / 48) * 18, near, along(near, e.clientX, e.clientY));
+    else bulgeTo(0);
   }
   addEventListener('mousemove', (e) => checkEdge(e, false), true);
   document.addEventListener('mouseout', (e) => { if (!e.relatedTarget) checkEdge(e, true); }, true);
@@ -93,11 +225,7 @@
     try {
       await shade.requestPointerLock();
     } catch {
-      // Chrome đòi một cú click trước khi cho khóa chuột.
-      say(`Bấm để sang ${target.name}`, {
-        x: at.clientX, y: at.clientY,
-        onClick: (e) => { if (e.isTrusted) { hush(); go(side, ratio, at); } },
-      });
+      openGate(side, target.name, at);
       return;
     } finally { busy = false; }
     begin(side, ratio, target);
@@ -108,22 +236,46 @@
     let port;
     try { port = chrome.runtime.connect({ name: 'capture' }); } catch {
       document.exitPointerLock();
-      say('Extension vừa cập nhật, hãy tải lại trang');
+      say('Extension updated. Reload this page.');
       return;
     }
     // x, y là tổng quãng đường từ lúc sang máy: mất một gói thì gói sau tự bù.
-    cap = { port, sid: Math.random(), seq: 0, x: 0, y: 0, wx: 0, wy: 0, moved: false, ts: performance.now(), raf: 0, timer: 0, mod: 0, prevFocus: document.activeElement };
+    cap = { port, side, at: ratio * along(side, innerWidth, innerHeight), entered: false, sid: Math.random(), seq: 0, x: 0, y: 0, wx: 0, wy: 0, moved: false, ts: performance.now(), raf: 0, timer: 0, mod: 0, prevFocus: document.activeElement };
     const mine = cap;
+    bulgeTo(32, side, cap.at);
     port.onMessage.addListener((m) => {
       if (cap !== mine) return;
-      if (m.t === 'entered') say(`Đang điều khiển ${target.name} · Esc để quay lại`);
-      else end(m.reason);
+      if (m.t === 'entered') {
+        cap.entered = true;
+        bulgeTo(5); // vệt nhỏ ở lại cạnh, cho biết chuột đang ở phía nào
+showGuide(target.name, side);
+      } else end(m.reason);
     });
-    port.onDisconnect.addListener(() => { if (cap === mine) end('Mất kết nối với extension'); });
+    port.onDisconnect.addListener(() => { if (cap === mine) end('Lost connection to the extension'); });
     port.postMessage({ t: 'enter', sid: cap.sid, peer: target.id, side, ratio });
-    shade.style.display = 'block';
+    shade.classList.add('hold');
     ime.value = '';
     ime.focus({ preventScroll: true });
+  }
+
+  // Hiện suốt lúc điều khiển, để luôn biết cách lấy lại chuột.
+  function showGuide(name, side) {
+    const div = (cls, ...kids) => {
+      const n = document.createElement('div');
+      n.className = cls;
+      n.append(...kids);
+      return n;
+    };
+    const esc = document.createElement('kbd');
+    esc.textContent = 'Esc';
+    const back = { left: 'right', right: 'left', top: 'bottom', bottom: 'top' }[side];
+    shade.replaceChildren(div('panel',
+      div('to', `Controlling ${name}`),
+      div('exit', 'Press ', esc, ' to exit'),
+      div('alt', `or push the pointer back through the ${back} edge of that tab`),
+    ));
+    shade.classList.add('on');
+    hush();
   }
 
   function end(reason) {
@@ -133,7 +285,8 @@
     cancelAnimationFrame(c.raf);
     clearTimeout(c.timer);
     c.port.disconnect(); // offscreen sẽ báo máy kia thoát
-    shade.style.display = 'none';
+    shade.classList.remove('hold', 'on');
+    if (c.entered) bulgeTo(0, c.side, c.at, 32); else bulgeTo(0);
     ime.blur();
     c.prevFocus?.focus?.({ preventScroll: true });
     if (document.pointerLockElement === host) document.exitPointerLock();
@@ -215,13 +368,14 @@
   // ---------- Máy phụ: con trỏ ảo ----------
   function showCursor(on) {
     controlled = on;
+    closeGate();
     samples = []; lateness = [];
     cursor.style.display = on ? 'block' : 'none';
     if (on) mount();
     drawStrips();
   }
   const moveCursor = (x, y, down) => {
-    cursor.style.transform = `translate(${x - 2}px,${y - 1}px)${down ? ' scale(.85)' : ''}`;
+    cursor.style.transform = `translate(${x - 1.6}px,${y - 0.8}px)${down ? ' scale(.85)' : ''}`;
   };
   // Wifi giao gói không đều (im rồi dồn cụm). Phát lại theo mốc thời gian của máy chính,
   // chậm hơn một khoảng `delay` vừa đủ che độ chập chờn đo được.
@@ -261,8 +415,15 @@
   }
   chrome.runtime.onMessage.addListener((m, sender, reply) => {
     if (m.op === 'cursor-show') { end(); showCursor(true); reply({ w: innerWidth, h: innerHeight }); }
-    else if (m.op === 'cursor-move') onMove(m);
-    else if (m.op === 'cursor-hide') showCursor(false);
+    else if (m.op === 'cursor-move') {
+      onMove(m);
+      const at = along(m.side, m.x, m.y);
+      if (m.enter) {
+        bulgeTo(0, m.side, at, 34);
+        if (!calm.matches) cursor.firstChild.animate([{ transform: 'scale(.3)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 180, easing: 'ease-out' });
+      } else if (m.push) bulgeTo(8 + m.push * 26, m.side, at);
+      else if (bulge.goal) bulgeTo(0);
+    } else if (m.op === 'cursor-hide') { showCursor(false); bulgeTo(0); }
   });
   const toBg = (m) => chrome.runtime.sendMessage({ to: 'bg', ...m }).catch(() => null);
   addEventListener('resize', () => {
@@ -271,7 +432,7 @@
   });
 
   // ---------- Khởi động ----------
-  const setEdges = (v) => { edges = v || {}; mount(); drawStrips(); };
+  const setEdges = (v) => { edges = v || {}; if (gate && !edges[gate.side]) closeGate(); mount(); drawStrips(); };
   chrome.storage.local.get('edges').then((r) => setEdges(r.edges));
   chrome.storage.onChanged.addListener((c, area) => { if (area === 'local' && c.edges) setEdges(c.edges.newValue); });
   addEventListener('DOMContentLoaded', () => { mount(); drawStrips(); });

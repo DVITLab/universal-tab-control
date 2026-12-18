@@ -1,11 +1,12 @@
 const OPP = { left: 'right', right: 'left', top: 'bottom', bottom: 'top' };
 const isSide = (s) => Object.hasOwn(OPP, s);
 const MIN = 60000;
+const PUSH = 28; // phải đẩy quá cạnh chừng này px mới quay về, tránh lỡ tay
 
 // ---------- Trạng thái ----------
 const getLocal = async () => ({
-  layout: {}, trusted: {}, pending: {}, known: {},
-  ...(await chrome.storage.local.get(['me', 'layout', 'trusted', 'pending', 'known'])),
+  layout: {}, trusted: {}, known: {}, allow: true,
+  ...(await chrome.storage.local.get(['layout', 'trusted', 'known', 'allow'])),
 });
 const setLocal = (o) => chrome.storage.local.set(o);
 
@@ -42,7 +43,7 @@ async function ensureOffscreen() {
   creating ??= (async () => {
     await chrome.offscreen.createDocument({
       url: 'offscreen.html', reasons: ['WEB_RTC'],
-      justification: 'Giữ kết nối WebRTC giữa các máy',
+      justification: 'Keep the WebRTC connection between devices',
     });
     await chrome.runtime.sendMessage({ to: 'off', op: 'init', me: await getMe() });
   })().finally(() => { creating = null; });
@@ -91,6 +92,11 @@ async function connectAll(force) {
 
 async function start() {
   await setLocal({ edges: {} });
+  // Bản cũ có bước chờ xác nhận; giờ nhận luôn.
+  const { pending } = await chrome.storage.local.get('pending');
+  for (const [id, side] of Object.entries(pending || {})) await place(id, side);
+  await chrome.storage.local.remove('pending');
+  await chrome.action.setBadgeText({ text: '' });
   await off('status');
   await announce(crypto.randomUUID());
   await connectAll(true);
@@ -134,7 +140,7 @@ chrome.runtime.onInstalled.addListener(async () => {
   await start();
 });
 
-// ---------- Sắp xếp màn hình ----------
+// ---------- Sắp xếp vị trí tab ----------
 // `edges` là thứ duy nhất content script cần: cạnh nào đang dẫn sang máy nào.
 async function refreshEdges() {
   const { layout, trusted, known } = await getLocal();
@@ -143,38 +149,19 @@ async function refreshEdges() {
   const edges = {};
   for (const [side, id] of Object.entries(layout)) {
     if (trusted[id] && open.includes(id)) {
-      edges[side] = { id, name: known[id]?.name || devices.get(id)?.name || 'máy kia' };
+      edges[side] = { id, name: known[id]?.name || devices.get(id)?.name || 'Other device' };
     }
   }
   await setLocal({ edges });
 }
 
-async function badge() {
-  const { pending } = await getLocal();
-  const n = Object.keys(pending).length;
-  await chrome.action.setBadgeText({ text: n ? String(n) : '' });
-}
-
 function place(id, side) {
   return stateQueue(async () => {
-    const { layout, trusted, pending } = await getLocal();
+    const { layout, trusted } = await getLocal();
     for (const s of Object.keys(layout)) if (layout[s] === id || s === side) delete layout[s];
-    delete pending[id];
     if (side) { layout[side] = id; trusted[id] = true; } else delete trusted[id];
-    await setLocal({ layout, trusted, pending });
-    await badge();
+    await setLocal({ layout, trusted });
     await refreshEdges();
-  });
-}
-
-async function onLayoutRequest(id, side) {
-  const { trusted } = await getLocal();
-  if (trusted[id]) return place(id, side);
-  await stateQueue(async () => {
-    const { pending } = await getLocal();
-    pending[id] = side;
-    await setLocal({ pending });
-    await badge();
   });
 }
 
@@ -194,16 +181,16 @@ async function remember(id, name, os) {
 const uiOps = {
   async state() {
     const me = await getMe();
-    const { layout, trusted, pending, known } = await getLocal();
+    const { layout, trusted, known, allow } = await getLocal();
     const open = await off('status');
     const rtt = await off('rtt');
     const map = new Map(Object.entries(known).map(([id, k]) => [id, { id, ...k }]));
     for (const d of await listDevices()) map.set(d.id, { ...d, ...known[d.id] });
     return {
-      me,
+      me, allow,
       peers: [...map.values()].filter((p) => p.id !== me.id).map((p) => ({
         id: p.id, name: p.name, os: p.os,
-        online: open.includes(p.id), rtt: rtt[p.id] ?? null, trusted: !!trusted[p.id], pending: pending[p.id] || null,
+        online: open.includes(p.id), rtt: rtt[p.id] ?? null, trusted: !!trusted[p.id],
         side: Object.keys(layout).find((s) => layout[s] === p.id) || null,
       })),
     };
@@ -216,20 +203,19 @@ const uiOps = {
     await announce();
   },
   async place({ id, side }) {
-    if (side && !isSide(side)) throw new Error('Hướng không hợp lệ');
+    if (side && !isSide(side)) throw new Error('Invalid position');
     await place(id, side);
     await sendPeer(id, side ? { t: 'layout', side: OPP[side] } : { t: 'unlink' });
   },
-  async accept({ id }) {
-    const { pending } = await getLocal();
-    if (pending[id]) await place(id, pending[id]);
+  async allow({ on }) {
+    await setLocal({ allow: !!on });
+    if (!on && rc) inputQueue(() => leave('The other device turned control off'));
   },
-  async reject({ id }) { await place(id, null); await sendPeer(id, { t: 'unlink' }); },
   async reconnect() { await announce(crypto.randomUUID()); await connectAll(true); },
   async sendTab({ id }) {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-    if (!/^https?:/.test(tab?.url || '')) throw new Error('Tab này không gửi được');
-    if (!(await sendPeer(id, { t: 'tab', url: tab.url }))) throw new Error('Máy kia chưa kết nối');
+    if (!/^https?:/.test(tab?.url || '')) throw new Error('This tab can’t be sent');
+    if (!(await sendPeer(id, { t: 'tab', url: tab.url }))) throw new Error('The other device isn’t connected');
   },
   async makeCode() {
     const o = await off('offer', { id: 'manual', force: true });
@@ -237,16 +223,16 @@ const uiOps = {
   },
   async useCode({ code }) {
     let c;
-    try { c = unpack(code); } catch { throw new Error('Mã không đúng'); }
+    try { c = unpack(code); } catch { throw new Error('That code isn’t valid'); }
     const me = await getMe();
-    if (!c?.from?.id || !c.sdp || c.from.id === me.id) throw new Error('Mã không đúng');
+    if (!c?.from?.id || !c.sdp || c.from.id === me.id) throw new Error('That code isn’t valid');
     await remember(c.from.id, c.from.name, c.from.os);
     if (c.type === 'offer') {
       const a = await off('accept', { id: c.from.id, nonce: c.nonce, sdp: c.sdp });
       return { reply: pack({ type: 'answer', ...a, from: me }) };
     }
-    if (!(await off('rename', { from: 'manual', id: c.from.id }))) throw new Error('Mã đã hết hạn, hãy tạo mã mới');
-    if (!(await off('answer', { id: c.from.id, nonce: c.nonce, sdp: c.sdp }))) throw new Error('Mã không khớp, hãy tạo mã mới');
+    if (!(await off('rename', { from: 'manual', id: c.from.id }))) throw new Error('This code has expired. Create a new one.');
+    if (!(await off('answer', { id: c.from.id, nonce: c.nonce, sdp: c.sdp }))) throw new Error('This code doesn’t match. Create a new one.');
     return {};
   },
 };
@@ -276,16 +262,17 @@ const detachAll = () => {
   attached.clear();
 };
 const drawCursor = (extra) =>
-  chrome.tabs.sendMessage(rc.tabId, { op: 'cursor-move', x: rc.x, y: rc.y, down: rc.buttons > 0, ...extra }, { frameId: 0 }).catch(() => {});
+  chrome.tabs.sendMessage(rc.tabId, { op: 'cursor-move', x: rc.x, y: rc.y, down: rc.buttons > 0, side: rc.back, push: Math.min(1, rc.push / PUSH), ...extra }, { frameId: 0 }).catch(() => {});
 
 async function enter(peer, m) {
-  const { trusted } = await getLocal();
+  const { trusted, allow } = await getLocal();
   const refuse = (reason) => sendPeer(peer, { t: 'refused', reason });
-  if (!trusted[peer]) return refuse('Máy kia chưa cho phép điều khiển');
+  if (!allow) return refuse('The other device has control turned off');
+  if (!trusted[peer]) return refuse('The other device is no longer paired with this one');
   if (!isSide(m.side)) return;
   if (rc) await release();
   const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
-  if (!tab) return refuse('Máy kia không có cửa sổ Chrome nào');
+  if (!tab) return refuse('No Chrome window is open on the other device');
   let view;
   try {
     await chrome.windows.update(tab.windowId, { focused: true });
@@ -293,18 +280,18 @@ async function enter(peer, m) {
   } catch (e) {
     console.warn('[universal-mouse] attach', e);
     detachAll();
-    return refuse('Tab đang mở ở máy kia không cho điều khiển');
+    return refuse('The other device’s current tab can’t be controlled');
   }
   const { os } = await getMe();
   const back = OPP[m.side];
   const r = Math.max(0, Math.min(1, num(m.ratio)));
   rc = {
-    peer, sid: m.sid, seq: 0, tx: 0, ty: 0, nextMove: null, leaving: false, tabId: tab.id, w: view.w, h: view.h, back, buttons: 0, held: new Map(),
+    peer, sid: m.sid, seq: 0, tx: 0, ty: 0, nextMove: null, leaving: false, push: 0, tabId: tab.id, w: view.w, h: view.h, back, buttons: 0, held: new Map(),
     mac: os === 'mac', swap: (os === 'mac') !== (m.os === 'mac'),
     x: { left: 2, right: view.w - 2 }[back] ?? r * view.w,
     y: { top: 2, bottom: view.h - 2 }[back] ?? r * view.h,
   };
-  await drawCursor();
+  await drawCursor({ enter: true });
   await sendPeer(peer, { t: 'entered' });
 }
 
@@ -342,7 +329,10 @@ function track(m) {
     rc.seq = m.seq;
     const x = rc.x + num(m.x) - rc.tx, y = rc.y + num(m.y) - rc.ty;
     rc.tx = num(m.x); rc.ty = num(m.y);
-    if (!rc.buttons && { left: x < 0, right: x > rc.w, top: y < 0, bottom: y > rc.h }[rc.back]) {
+    const over = { left: -x, right: x - rc.w + 1, top: -y, bottom: y - rc.h + 1 }[rc.back];
+    if (rc.buttons || over < -3) rc.push = 0;
+    else if (over > 0) rc.push += over;
+    if (rc.push >= PUSH) {
       rc.leaving = true;
       sendPeer(rc.peer, { t: 'leave' }).catch(() => {}); // trả chuột ngay, không chờ trang
       inputQueue(release);
@@ -373,7 +363,7 @@ function queueMove(m) {
 async function guarded(fn) {
   try { await fn(); } catch (e) {
     console.warn('[universal-mouse] input', e);
-    if (rc && !attached.has(rc.tabId)) await leave('Tab ở máy kia đã đóng hoặc ngắt điều khiển');
+    if (rc && !attached.has(rc.tabId)) await leave('The other tab was closed or stopped control');
   }
 }
 
@@ -448,17 +438,18 @@ async function onRemote(id, m) {
   if (m.t === 'enter') return inputQueue(() => enter(id, m));
   if (m.t === 'm' || m.t === 'exit' || Object.hasOwn(input, m.t)) return onInput(id, m);
   if (m.t === 'hello') { await remember(id, m.name, m.os); return refreshEdges(); }
-  if (m.t === 'layout' && isSide(m.side)) return onLayoutRequest(id, m.side);
+  if (m.t === 'layout' && isSide(m.side)) return place(id, m.side);
   if (m.t === 'unlink') return place(id, null);
   if (m.t === 'tab' && /^https?:\/\//.test(m.url)) {
-    if ((await getLocal()).trusted[id]) await chrome.tabs.create({ url: m.url });
+    const { trusted, allow } = await getLocal();
+    if (trusted[id] && allow) await chrome.tabs.create({ url: m.url });
   }
 }
 
 chrome.debugger.onDetach.addListener(({ tabId }, reason) => {
   attached.delete(tabId);
   if (rc?.tabId === tabId) {
-    inputQueue(() => leave(reason === 'canceled_by_user' ? 'Máy kia đã hủy điều khiển' : 'Tab ở máy kia đã đóng'));
+    inputQueue(() => leave(reason === 'canceled_by_user' ? 'Control was cancelled on the other device' : 'The other tab was closed'));
   }
 });
 
@@ -473,7 +464,7 @@ chrome.tabs.onActivated.addListener(({ tabId }) => {
       Object.assign(rc, { tabId, w: view.w, h: view.h, buttons: 0 });
       rc.held.clear();
       await drawCursor();
-    } catch { await leave('Tab mới ở máy kia không cho điều khiển'); }
+    } catch { await leave('The new tab on the other device can’t be controlled'); }
   });
 });
 
@@ -490,6 +481,8 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
   if (m.op === 'remote') { onRemote(m.id, m.msg).catch((e) => console.warn('[universal-mouse]', e)); return; }
   if (m.op === 'status') {
     if (!m.open && rc?.peer === m.id) inputQueue(release);
+    // Rớt mạng: tìm lại ngay, không đợi nhịp 5 phút.
+    if (!m.open) setTimeout(() => announce().then(() => connectAll(false)).catch(() => {}), 2000);
     refreshEdges();
     return;
   }
