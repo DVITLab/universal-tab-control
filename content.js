@@ -12,7 +12,7 @@
   on(document, 'utc-new-page', () => { life.abort(); host.remove(); });
 
   const SIDES = ['left', 'right', 'top', 'bottom'];
-  const NEED_SHIFT = { top: true }; // cạnh trên là đường lên thanh tab, nên phải giữ Shift
+  const NEED_SHIFT = { top: true, bottom: true }; // đường lên thanh tab và xuống Dock, nên phải giữ Shift
   const { clean, svg, ink, shapes } = globalThis.UTC_CURSORS;
   let myCursor = clean(); // kiểu con trỏ của máy này khi sang máy khác
   let edges = {};

@@ -110,8 +110,8 @@ async function render() {
     enableDrag(n, p, home);
     return n;
   }));
-  $('hint').textContent = peers.some((p) => p.side === 'top')
-    ? 'Hold Shift to push through the top edge.'
+  $('hint').textContent = peers.some((p) => p.side === 'top' || p.side === 'bottom')
+    ? 'Hold Shift to push through the top or bottom edge.'
     : peers.some((p) => p.side) ? 'Push the pointer through that edge of a web page.' : 'Drag a device to the side it sits on.';
   const focus = document.activeElement?.dataset.key;
   $('list').replaceChildren(...peers.map(row));

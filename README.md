@@ -7,7 +7,7 @@ A Chrome extension: push your pointer through the edge of a tab to control the o
 2. Open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked**, and choose the folder.
 3. Sign in to Chrome with the same Google account and turn on Sync, including Extensions.
 4. Open the popup and drag the other device to the side you want. The other computer accepts automatically. To block it, turn off **Allow control from other devices** there.
-5. On any web page, push the pointer through that edge. Push back or press `Esc` to return.
+5. On any web page, push the pointer through that edge. For the top and bottom edges, hold `Shift` as you push, so you can still reach the tab strip and the Dock. Push back or press `Esc` to return.
 
 Copy and paste work across both computers while you control the other tab, with the keyboard or the right-click menu.
 
