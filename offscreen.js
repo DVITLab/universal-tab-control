@@ -31,6 +31,43 @@ function newPeer(id, nonce) {
   return p;
 }
 
+// ---------- Clipboard ----------
+const PART = 30000; // WebRTC không nhận tin quá lớn
+const MAX_CLIP = 1e6;
+let lastCapture = { peer: null, at: 0 };
+const mayShare = (id) => capture?.peer === id || (lastCapture.peer === id && Date.now() - lastCapture.at < 3000);
+
+// navigator.clipboard đòi trang phải có tiêu điểm, offscreen thì không bao giờ có. execCommand thì không cần.
+function readClip() {
+  const out = { text: '', html: '' };
+  const box = document.body.appendChild(document.createElement('textarea'));
+  box.onpaste = (e) => {
+    e.preventDefault();
+    out.text = e.clipboardData.getData('text/plain');
+    out.html = e.clipboardData.getData('text/html');
+  };
+  box.focus();
+  document.execCommand('paste');
+  box.remove();
+  if (out.text.length > MAX_CLIP) return { text: '', html: '' };
+  if (out.html.length > MAX_CLIP) out.html = '';
+  return out;
+}
+function writeClip({ text, html }) {
+  if (typeof text !== 'string' || !text) return false;
+  const box = document.body.appendChild(document.createElement('textarea'));
+  box.value = ' ';
+  box.select();
+  box.oncopy = (e) => {
+    e.preventDefault();
+    e.clipboardData.setData('text/plain', text);
+    if (typeof html === 'string' && html) e.clipboardData.setData('text/html', html);
+  };
+  const ok = document.execCommand('copy');
+  box.remove();
+  return ok;
+}
+
 const hello = () => ({ t: 'hello', name: me.name, os: me.os, v: me.v });
 
 function useChannel(p, dc) {
@@ -46,6 +83,15 @@ function useChannel(p, dc) {
     let msg;
     try { msg = JSON.parse(e.data); } catch { return; }
     p.heard = Date.now();
+    if (msg.t === 'part') { // tin dài được cắt khúc, ghép lại theo thứ tự
+      p.parts = (p.parts || '') + String(msg.s);
+      if (p.parts.length > MAX_CLIP * 4) p.parts = '';
+      if (!msg.end) return;
+      try { msg = JSON.parse(p.parts); } catch { return; } finally { p.parts = ''; }
+    }
+    // Clipboard chỉ mở cho máy mà máy này đang điều khiển (hoặc vừa điều khiển xong).
+    if (msg.t === 'clip') { if (mayShare(p.id)) writeClip(msg); return; }
+    if (msg.t === 'want-clip') { if (capture?.peer === p.id) send(p.id, { t: 'clip-is', ...readClip() }); return; }
     if (msg.t === 'ping') { p.pings = true; return; }
     if (['entered', 'refused', 'leave'].includes(msg.t)) {
       if (capture?.peer === p.id) capture.port.postMessage(msg);
@@ -67,7 +113,9 @@ function send(id, msg) {
   const fast = msg.t === 'm' && !msg.sure && p.fast?.readyState === 'open';
   // Mạng đang nghẽn thì bỏ bớt vị trí cũ thay vì xếp hàng.
   if (fast && p.fast.bufferedAmount > 2000) return true;
-  (fast ? p.fast : p.dc).send(JSON.stringify(msg));
+  const data = JSON.stringify(msg);
+  if (data.length <= PART) (fast ? p.fast : p.dc).send(data);
+  else for (let i = 0; i < data.length; i += PART) p.dc.send(JSON.stringify({ t: 'part', s: data.slice(i, i + PART), end: i + PART >= data.length }));
   return true;
 }
 
@@ -112,6 +160,8 @@ const ops = {
     }
     return out;
   },
+  readClip,
+  writeClip,
   status() { return [...peers.values()].filter((p) => p.open).map((p) => p.id); },
   send(m) { return send(m.id, m.msg); },
   // Trả về null nếu đã nối hoặc vừa mới thử, trừ khi force.
@@ -184,6 +234,7 @@ chrome.runtime.onConnect.addListener((port) => {
   port.onDisconnect.addListener(() => {
     if (capture?.port !== port) return;
     send(capture.peer, { t: 'exit' });
+    lastCapture = { peer: capture.peer, at: Date.now() };
     capture = null;
   });
 });

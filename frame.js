@@ -64,6 +64,20 @@
     return true;
   };
 
+  // Something was copied here by the virtual pointer or keyboard: the controlling device gets it too.
+  // With nothing selected the clipboard doesn't change, unless the page fills it in itself.
+  for (const type of ['copy', 'cut']) {
+    on(window, type, (e) => {
+      if (!globalThis.__utcControlled || !e.isTrusted) return;
+      const field = e.composedPath()[0];
+      let some = String(getSelection() || '') !== '';
+      try { some ||= field.selectionStart !== field.selectionEnd; } catch { /* no selection API on this type */ }
+      setTimeout(() => {
+        if (some || e.defaultPrevented) chrome.runtime.sendMessage({ to: 'bg', op: 'copied' }).catch(() => {});
+      });
+    }, true);
+  }
+
   // First in line, so nothing the page does can let the native menu through.
   on(window, 'contextmenu', (e) => {
     if (!globalThis.__utcControlled || !e.isTrusted) return;

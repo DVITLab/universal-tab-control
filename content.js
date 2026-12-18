@@ -31,8 +31,8 @@
   const style = new CSSStyleSheet();
   // Frost khi hệ thống ở chế độ sáng, Smoke khi ở chế độ tối.
   style.replaceSync(`
-    :host{--accent:#0a6fe8;--tint:#ffffff59;--panel:linear-gradient(160deg,#ffffffd1,#ffffffa3);--fg:#1b1b1d;--dim:#48484d;--key:#ffffffd9;--rim:#fff;--toast:#ffffffd1;--menu:#ffffffe0;--shadow:#00000026;--sat:1.5;--lens:1.05;--g0:#ffffff8c;--g1:#ffffff59;--g2:#ffffffa6}
-    @media(prefers-color-scheme:dark){:host{--tint:#00000040;--panel:linear-gradient(160deg,#2c2c2ed1,#161617cc);--fg:#fff;--dim:#d2d2d6;--key:#ffffff2b;--rim:#ffffff8c;--toast:#242427d1;--menu:#242427e6;--shadow:#00000059;--lens:.9;--g0:#1c1c1ea6;--g1:#2c2c2e8c;--g2:#48484c99}}
+    :host{--accent:#0a6fe8;--tint:#ffffff59;--panel:linear-gradient(160deg,#ffffffd1,#ffffffa3);--fg:#1b1b1d;--dim:#48484d;--key:#ffffffd9;--rim:#fff;--toast:#ffffffd1;--menu:#ffffffe0;--shadow:#00000026;--sat:1.5}
+    @media(prefers-color-scheme:dark){:host{--tint:#00000040;--panel:linear-gradient(160deg,#2c2c2ed1,#161617cc);--fg:#fff;--dim:#d2d2d6;--key:#ffffff2b;--rim:#ffffff8c;--toast:#242427d1;--menu:#242427e6;--shadow:#00000059}}
     .strip{position:fixed;pointer-events:auto}
     .left,.right{top:0;bottom:0;width:2px}.top,.bottom{left:0;right:0;height:2px}
     .left{left:0}.right{right:0}.top{top:0}.bottom{bottom:0}
@@ -52,27 +52,24 @@
     #shade .alt{font-size:12px;color:var(--dim)}
     @media(prefers-reduced-motion:reduce){#shade{transition:none}}
     #note{position:fixed;display:none;font:500 13px/1.4 system-ui,sans-serif;color:var(--fg);background:var(--toast);backdrop-filter:blur(18px) saturate(var(--sat));border-radius:99px;padding:9px 18px;box-shadow:inset 0 1px 0 var(--rim),0 8px 24px var(--shadow);white-space:nowrap}
-    #gate{position:fixed;display:none;pointer-events:auto;cursor:pointer;border:0;padding:0;background:none;outline:0}
-    .act{position:fixed;left:0;top:0;width:32px;height:32px;display:none;place-items:center;padding:0;border:0;border-radius:50%;pointer-events:auto;cursor:pointer;color:var(--fg);background:var(--key);box-shadow:inset 0 1px 0 var(--rim),0 0 0 .5px var(--shadow),0 2px 8px var(--shadow)}
-    .act svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
-    .act:hover{background:var(--accent);color:#fff}
-    #tip{position:fixed;display:none;font:500 12.5px/1.3 system-ui,sans-serif;color:var(--fg);background:var(--toast);backdrop-filter:blur(18px) saturate(var(--sat));border-radius:99px;padding:6px 12px;white-space:nowrap;box-shadow:inset 0 1px 0 var(--rim),0 4px 14px var(--shadow)}
+    #gate{position:fixed;display:none;pointer-events:auto;cursor:pointer}
+    #pill{position:fixed;display:none;align-items:center;gap:2px;max-width:300px;padding:3px;border-radius:99px;pointer-events:auto;cursor:default;font:500 13px/1.3 system-ui,sans-serif;color:var(--fg);background:var(--menu);backdrop-filter:blur(24px) saturate(var(--sat));box-shadow:inset 0 1px 0 var(--rim),0 0 0 .5px var(--shadow),0 6px 20px var(--shadow)}
+    #pill button{display:flex;align-items:center;gap:6px;min-width:0;height:26px;padding:0 11px;border:0;border-radius:99px;background:none;color:inherit;font:inherit}
+    #pill span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    #pill svg{flex:none;width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+    #pill .dots{width:26px;padding:0;justify-content:center}#pill .dots svg{fill:currentColor;stroke:none}
+    #pill button:hover{background:var(--accent);color:#fff}
     #veil{position:fixed;inset:0;display:none;pointer-events:auto;cursor:default}
-    #menu{position:fixed;display:none;min-width:210px;max-width:300px;max-height:calc(100vh - 16px);overflow-y:auto;box-sizing:border-box;padding:5px;border-radius:10px;pointer-events:auto;cursor:default;font:13px/1.3 system-ui,sans-serif;color:var(--fg);background:var(--menu);backdrop-filter:blur(24px) saturate(var(--sat));box-shadow:inset 0 1px 0 var(--rim),0 0 0 .5px var(--shadow),0 14px 40px var(--shadow)}
-    #menu button{display:block;width:100%;padding:4px 10px;border:0;border-radius:6px;background:none;color:inherit;font:inherit;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-    #menu button.hot{background:var(--accent);color:#fff}
-    #menu button:disabled{opacity:.38}
-    #menu hr{height:1px;margin:5px 10px;border:0;background:currentColor;opacity:.14}
+    .menu{position:fixed;display:none;min-width:180px;max-width:300px;max-height:calc(100vh - 16px);overflow-y:auto;box-sizing:border-box;padding:5px;border-radius:10px;pointer-events:auto;cursor:default;font:13px/1.3 system-ui,sans-serif;color:var(--fg);background:var(--menu);backdrop-filter:blur(24px) saturate(var(--sat));box-shadow:inset 0 1px 0 var(--rim),0 0 0 .5px var(--shadow),0 14px 40px var(--shadow)}
+    .menu button{display:block;width:100%;padding:4px 10px;border:0;border-radius:6px;background:none;color:inherit;font:inherit;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .menu button.hot,#more button:hover{background:var(--accent);color:#fff}
+    .menu button:disabled{opacity:.38}
+    .menu hr{height:1px;margin:5px 10px;border:0;background:currentColor;opacity:.14}
     @media(prefers-reduced-transparency:reduce){:host{--tint:#e8e8ebf2;--panel:#fff;--toast:#fff;--menu:#fff}}
     @media(prefers-reduced-transparency:reduce) and (prefers-color-scheme:dark){:host{--tint:#161617f2;--panel:#2a2a2d;--toast:#2a2a2d;--menu:#2a2a2d}}
-    #mini{position:fixed;left:0;top:0;width:26px;height:26px;display:none;filter:drop-shadow(0 2px 3px #0007)}
-    #mini svg{transform-origin:center;animation:nudge .9s ease-in-out infinite alternate}
-    @keyframes nudge{from{transform:scale(1)}to{transform:scale(1.14)}}
-    @media(prefers-reduced-motion:reduce){#mini svg{animation:none}}
-    #bulge,#lens{position:fixed;left:0;top:0;transform-origin:0 0;display:none}
-    #bulge{width:1px;height:1px;overflow:visible;filter:drop-shadow(0 3px 10px #00000059)}
-    #bulge path{fill:url(#um-fill);stroke:url(#um-rim);stroke-width:1.6}
-    #lens{width:80px;height:600px;backdrop-filter:blur(14px) saturate(var(--sat)) brightness(var(--lens))}
+    #line{position:fixed;left:0;top:0;width:0;height:0}
+    #line i{position:absolute;left:0;top:-60px;width:3px;height:120px;opacity:0;border-radius:0 3px 3px 0;background:var(--accent);box-shadow:0 0 0 .5px #ffffff80,0 0 10px var(--accent);transition:opacity .15s,transform .15s ease-out}
+    @media(prefers-reduced-motion:reduce){#line i{transition:none}}
     textarea{position:fixed;left:50%;top:50%;width:1px;height:1px;opacity:0;border:0;padding:0;resize:none}
   `);
   root.adoptedStyleSheets = [style];
@@ -84,90 +81,55 @@
   const note = el('div', 'note');
   const cursor = el('div', 'cursor');
 
-  // Phần cạnh tab phồng lên khi con trỏ đẩy qua, giống Universal Control.
-  const svgNS = 'http://www.w3.org/2000/svg';
-  const blob = document.createElementNS(svgNS, 'svg');
-  blob.id = 'bulge';
-  const grad = (id, axis, stops) => `<linearGradient id="${id}" gradientUnits="userSpaceOnUse" ${axis}>${
-    stops.map(([at, color, alpha = 1]) => `<stop offset="${at}" style="stop-color:${color};stop-opacity:${alpha}"/>`).join('')}</linearGradient>`;
-  blob.innerHTML = `<defs>${
-    grad('um-fill', 'x1="0" x2="54"', [[0, 'var(--g0)'], [0.6, 'var(--g1)'], [1, 'var(--g2)']])
-  }${grad('um-rim', 'x1="0" y1="-200" x2="0" y2="200"', [[0, '#ffffff', 0], [0.5, '#ffffff', 1], [1, '#ffffff', 0]])
-  }</defs>`;
-  const blobPath = blob.appendChild(document.createElementNS(svgNS, 'path'));
-  // Lớp kính làm mờ nội dung trang phía sau, cắt theo đúng hình phồng.
-  const LENS = 300; // nửa chiều dài tối đa
-  const lens = root.insertBefore(document.createElement('div'), cursor);
-  lens.id = 'lens';
-  root.insertBefore(blob, cursor);
-  // Con chuột xanh nằm chờ trong phần phồng khi cần một cú click.
-  const mini = root.insertBefore(document.createElement('div'), cursor);
-  mini.id = 'mini';
-  const drawMini = () => { mini.innerHTML = svg(myCursor); };
-  drawMini();
+  // Vạch sáng ở cạnh tab. `line` nằm theo cạnh và vị trí chuột, thẻ con bên trong lo độ sáng và độ dài.
+  const line = root.insertBefore(document.createElement('div'), cursor);
+  line.id = 'line';
+  const bar = line.appendChild(document.createElement('i'));
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
-  const bulge = { side: 'left', at: 0, depth: 0, v: 0, goal: 0, raf: 0 };
-  // goal: độ phồng muốn đạt tới (px). from: phồng sẵn chừng này rồi mới nảy về goal.
-  function bulgeTo(goal, side, at, from) {
-    if (!goal && from == null && !bulge.depth && !bulge.raf) return;
+  let lit = 0;
+  function glow(level, side, at, long = 1) {
+    if (!level && !lit) return;
+    lit = level;
     if (side) {
-      if (side !== bulge.side) bulge.depth = bulge.v = 0;
-      bulge.side = side;
-      bulge.at = at;
+      mount();
+      // Trục x của vạch luôn hướng vào trong trang.
+      line.style.transform = `matrix(${{
+        left: [1, 0, 0, 1, 0, at], right: [-1, 0, 0, 1, innerWidth, at],
+        top: [0, 1, 1, 0, at, 0], bottom: [0, -1, 1, 0, at, innerHeight],
+      }[side]})`;
     }
-    if (from != null) bulge.depth = from;
-    bulge.goal = goal;
-    mount();
-    bulge.raf ||= requestAnimationFrame(stepBulge);
+    bar.style.opacity = level;
+    bar.style.transform = `scaleY(${long})`;
   }
-  function stepBulge() {
-    bulge.raf = 0;
-    bulge.v = (bulge.v + (bulge.goal - bulge.depth) * 0.22) * 0.68;
-    bulge.depth += bulge.v;
-    if (calm.matches || (Math.abs(bulge.goal - bulge.depth) < 0.1 && Math.abs(bulge.v) < 0.1)) {
-      bulge.depth = bulge.goal;
-      bulge.v = 0;
-    } else bulge.raf = requestAnimationFrame(stepBulge);
-    const d = Math.max(0, bulge.depth), n = 110 + d * 2.6, p = bulge.at;
-    blob.style.display = d > 0.2 ? 'block' : 'none';
-    const shape = (y) => `M-2 ${y - n}C0 ${y - n * 0.5} ${d} ${y - n * 0.45} ${d} ${y}C${d} ${y + n * 0.45} 0 ${y + n * 0.5} -2 ${y + n}Z`;
-    blobPath.setAttribute('d', shape(0));
-    lens.style.display = blob.style.display;
-    lens.style.clipPath = `path("${shape(LENS)}")`;
-    const c = d * 0.5;
-    const [mx, my] = { left: [c, p], right: [innerWidth - c, p], top: [p, c], bottom: [p, innerHeight - c] }[bulge.side];
-    mini.style.transform = `translate(${mx - 13}px,${my - 13}px)`;
-    const flat = bulge.side === 'left' || bulge.side === 'right';
-    actions.forEach((a, i) => {
-      const off = (i ? 1 : -1) * 62;
-      a.style.transform = `translate(${mx - 16 + (flat ? 0 : off)}px,${my - 16 + (flat ? off : 0)}px)`;
-    });
-    const place = `matrix(${{
-      left: [1, 0, 0, 1, 0, p], right: [-1, 0, 0, 1, innerWidth, p],
-      top: [0, 1, 1, 0, p, 0], bottom: [0, -1, 1, 0, p, innerHeight],
-    }[bulge.side]})`;
-    blob.style.transform = place;
-    lens.style.transform = `${place} translateY(${-LENS}px)`;
+  // Lóe lên đúng lúc chuột đi qua cạnh, rồi thu về mức `level`.
+  function flash(side, at, level) {
+    glow(1, side, at);
+    glow(level);
+    if (!calm.matches) bar.animate([{ opacity: 1, transform: 'scaleY(2.8)' }, { opacity: level, transform: 'scaleY(1)' }], { duration: 220, easing: 'ease-out' });
   }
 
-  // Chrome đôi khi đòi một cú click mới cho khóa chuột. Khi đó cạnh phồng hẳn ra,
-  // con trỏ đang nằm sẵn trên nó nên chỉ cần bấm tại chỗ.
-  const gateBtn = root.insertBefore(document.createElement('button'), cursor);
+  // Nhãn tên máy khi chuột dừng sát cạnh. `gateBtn` là vùng vô hình nối nhãn với mép trang:
+  // Chrome đôi khi đòi một cú click mới cho khóa chuột, khi đó chỉ cần bấm tại chỗ.
+  const gateBtn = root.insertBefore(document.createElement('div'), cursor);
   gateBtn.id = 'gate';
-  gateBtn.tabIndex = -1;
-  const icon = (d) => `<svg viewBox="0 0 20 20" aria-hidden="true">${d}</svg>`;
-  const action = (svg) => {
-    const b = root.insertBefore(document.createElement('button'), cursor);
-    b.className = 'act';
+  const button = (parent, cls, label) => {
+    const b = parent.appendChild(document.createElement('button'));
+    b.className = cls;
     b.tabIndex = -1;
-    b.innerHTML = icon(svg);
+    if (label) b.textContent = label;
     return b;
   };
-  const sendBtn = action('<path d="M17 3 9 11M17 3l-5 14-3-6-6-3z"/>');
-  const offBtn = action('<path d="M10 3v6.5M6 5.2a6.5 6.5 0 1 0 8 0"/>');
-  const actions = [sendBtn, offBtn];
-  const tip = root.insertBefore(document.createElement('div'), cursor);
-  tip.id = 'tip';
+  const pill = root.insertBefore(document.createElement('div'), cursor);
+  pill.id = 'pill';
+  const crossBtn = button(pill, 'cross');
+  const moreBtn = button(pill, 'dots');
+  moreBtn.setAttribute('aria-label', 'More options');
+  moreBtn.innerHTML = '<svg viewBox="0 0 14 14" aria-hidden="true"><circle cx="2.5" cy="7" r="1.4"/><circle cx="7" cy="7" r="1.4"/><circle cx="11.5" cy="7" r="1.4"/></svg>';
+  const more = root.insertBefore(document.createElement('div'), cursor);
+  more.id = 'more';
+  more.className = 'menu';
+  const sendBtn = button(more, '', 'Send Tab');
+  const offBtn = button(more, '', 'Turn Off on This Page');
 
   // ---------- Menu chuột phải (máy phụ) ----------
   // Tấm trong suốt phủ cả trang khi menu mở: nếu không, cú bấm vào iframe hay PDF sẽ không bao giờ tới được đây để đóng menu.
@@ -175,6 +137,7 @@
   veil.id = 'veil';
   const menu = root.insertBefore(document.createElement('div'), cursor);
   menu.id = 'menu';
+  menu.className = 'menu';
   menu.setAttribute('role', 'menu');
   let menuOpen = false;
   function openMenu(m) {
@@ -229,6 +192,7 @@
     const ok = document.execCommand('copy');
     box.remove();
     had?.focus?.({ preventScroll: true });
+    if (ok) toBg({ op: 'copied' });
     say(ok ? 'Copied' : 'Couldn’t copy', { ms: 1200 });
   }
   for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click', 'dblclick', 'contextmenu']) {
@@ -253,46 +217,54 @@
   on(window, 'wheel', (e) => { if (menuOpen && !within(menu, e)) closeMenu(); }, { capture: true, passive: true });
   on(window, 'keydown', () => { if (menuOpen) closeMenu(); }, true);
 
-  const DEPTH = 54, REACH = 100, HALF = 160;
-  let gate = null; // {side, at, target, tried, timer}. tried: Chrome vừa từ chối khóa chuột, phải bấm
+  const NEAR = 24;  // vạch bắt đầu hiện
+  const INSET = 18; // nhãn cách mép, để không nằm ngay dưới chuột đang dừng
+  let gate = null;  // {side, at, target, tried, box, timer}. tried: Chrome vừa từ chối khóa chuột, phải bấm
   function openGate(side, target, e, tried) {
-    const size = along(side, innerWidth, innerHeight);
-    const at = Math.max(Math.min(100, size / 2), Math.min(size - Math.min(100, size / 2), along(side, e.clientX, e.clientY)));
+    const at = along(side, e.clientX, e.clientY);
     gate = { side, at, target, tried };
     rested = true;
-    gateBtn.setAttribute('aria-label', `Go to ${target.name}`);
-    sendBtn.setAttribute('aria-label', `Send tab to ${target.name}`);
-    offBtn.setAttribute('aria-label', 'Turn off on this page');
-    mini.style.display = 'block';
-    for (const a of actions) a.style.display = 'grid';
-    const flat = side === 'left' || side === 'right';
-    const w = flat ? DEPTH : HALF * 2, h = flat ? HALF * 2 : DEPTH;
-    const x = { left: 0, right: innerWidth - w }[side] ?? at - w / 2;
-    const y = { top: 0, bottom: innerHeight - h }[side] ?? at - h / 2;
-    gateBtn.style.cssText = `display:block;left:${x}px;top:${y}px;width:${w}px;height:${h}px`;
-    bulgeTo(DEPTH, side, at);
-    overGate(e);
+    const label = document.createElement('span');
+    label.textContent = tried ? `Click to control ${target.name}`
+      : NEED_SHIFT[side] && !e.shiftKey ? `Hold ⇧ to cross to ${target.name}` : target.name;
+    const turn = { left: 180, right: 0, top: -90, bottom: 90 }[side];
+    crossBtn.innerHTML = `<svg viewBox="0 0 16 16" style="transform:rotate(${turn}deg)" aria-hidden="true"><path d="M2.5 8h11M9 3.5 13.5 8 9 12.5"/></svg>`;
+    crossBtn[side === 'left' ? 'append' : 'prepend'](label);
+    mount();
+    glow(1, side, at);
+    place(pill, 'flex');
+    if (tried) {
+      const { l, t, r, b } = gate.box;
+      gateBtn.style.cssText = `display:block;left:${l}px;top:${t}px;width:${r - l}px;height:${b - t}px`;
+    }
+    holdGate();
   }
-  // Cạnh đứng yên khi đã mở, để còn bấm được các nút. Chú thích hiện theo nút đang trỏ.
-  function overGate(e) {
+  // Đặt nhãn (hoặc menu của nó) cạnh mép. `box` là vùng từ mép tới hết nhãn: chuột còn ở đó thì còn giữ nhãn.
+  function place(n, display) {
+    const { side, at } = gate;
+    n.style.display = display;
+    const w = n.offsetWidth, h = n.offsetHeight;
+    const fit = (v, max) => Math.max(8, Math.min(max - 8, v));
+    const x = { left: INSET, right: innerWidth - INSET - w }[side] ?? fit(at - w / 2, innerWidth - w);
+    const y = { top: INSET, bottom: innerHeight - INSET - h }[side] ?? fit(at - h / 2, innerHeight - h);
+    n.style.left = `${x}px`;
+    n.style.top = `${y}px`;
+    gate.box = {
+      l: side === 'left' ? 0 : x, r: side === 'right' ? innerWidth : x + w,
+      t: side === 'top' ? 0 : y, b: side === 'bottom' ? innerHeight : y + h,
+    };
+  }
+  function holdGate() {
     clearTimeout(gate.timer);
     gate.timer = setTimeout(closeGate, 5000);
-    const hit = actions.find((a) => a.contains(root.elementFromPoint(e.clientX, e.clientY)));
-    tip.style.display = hit ? 'block' : 'none';
-    if (!hit) return;
-    tip.textContent = hit.getAttribute('aria-label');
-    const r = hit.getBoundingClientRect(), gap = DEPTH + 10, w = tip.offsetWidth, h = tip.offsetHeight;
-    const x = { left: gap, right: innerWidth - gap - w }[gate.side] ?? r.left + 16 - w / 2;
-    const y = { top: gap, bottom: innerHeight - gap - h }[gate.side] ?? r.top + 16 - h / 2;
-    tip.style.left = `${Math.max(8, Math.min(innerWidth - w - 8, x))}px`;
-    tip.style.top = `${y}px`;
   }
+  const nearGate = ({ clientX: x, clientY: y }, { l, t, r, b } = gate.box) => x > l - 40 && x < r + 40 && y > t - 40 && y < b + 40;
   function closeGate() {
     if (!gate) return;
     clearTimeout(gate.timer);
     gate = null;
-    for (const n of [gateBtn, mini, tip, ...actions]) n.style.display = 'none';
-    bulgeTo(0);
+    for (const n of [gateBtn, pill, more]) n.style.display = 'none';
+    glow(0);
   }
   async function sendTab(target) {
     const r = await toBg({ op: 'edge-send', id: target.id });
@@ -312,12 +284,19 @@
       e.stopImmediatePropagation();
       e.preventDefault();
       if (type !== 'click' || !e.isTrusted) return;
-      const { side, target } = gate;
+      const { side, target, tried } = gate;
       const hit = root.elementFromPoint(e.clientX, e.clientY);
+      if (moreBtn.contains(hit)) {
+        pill.style.display = gateBtn.style.display = 'none';
+        place(more, 'block');
+        holdGate();
+        return;
+      }
+      if (hit === more) return; // viền của menu
       closeGate();
-      if (sendBtn.contains(hit)) sendTab(target);
-      else if (offBtn.contains(hit)) pause();
-      else go(side, ratioOf(side, e), e);
+      if (hit === sendBtn) sendTab(target);
+      else if (hit === offBtn) pause();
+      else if (tried || pill.contains(hit)) go(side, ratioOf(side, e), e);
     }, true);
   }
 
@@ -389,12 +368,13 @@
     if (!e.isTrusted || cap || controlled || busy || e.buttons) return;
     if (gate) {
       if (leaving && gate.tried) return;
-      const { side, at, tried } = gate;
-      if (!tried && dist(side, e) <= (leaving ? 12 : 1)) {
+      const { side, tried } = gate;
+      const open = !NEED_SHIFT[side] || e.shiftKey;
+      if (!tried && open && dist(side, e) <= (leaving ? 12 : 1)) {
         closeGate(); // đẩy tiếp qua cạnh
         armed = null;
-      } else if (leaving) return;
-      else if (dist(side, e) < REACH && Math.abs(along(side, e.clientX, e.clientY) - at) < HALF + 40) { overGate(e); return; }
+      } else if (leaving) { if (!open && !tried) closeGate(); return; }
+      else if (nearGate(e)) { holdGate(); return; }
       else closeGate();
     }
     if (armed && dist(armed, e) > 30) armed = null;
@@ -407,19 +387,20 @@
       go(s, ratioOf(s, e), e);
       return;
     }
-    const near = leaving ? null : SIDES.find((s) => edges[s] && s !== armed && dist(s, e) < 48 && (!NEED_SHIFT[s] || e.shiftKey));
-    if (!near) rested = false;
-    // Dừng sát mép thì mở cạnh ra. Bỏ qua khi đang ở trên thanh cuộn.
+    const by = leaving ? null : SIDES.find((s) => edges[s] && s !== armed && dist(s, e) < NEAR);
+    const near = by && (!NEED_SHIFT[by] || e.shiftKey) ? by : null;
+    if (!by) rested = false;
+    // Dừng sát mép thì hiện nhãn. Bỏ qua khi đang ở trên thanh cuộn.
     const page = document.documentElement;
-    const still = near && !rested && dist(near, e) < 14 && e.clientX < page.clientWidth && e.clientY < page.clientHeight;
+    const still = by && !rested && dist(by, e) < 14 && e.clientX < page.clientWidth && e.clientY < page.clientHeight;
     if (!still) { clearTimeout(dwell); dwell = 0; }
     else dwell ||= setTimeout(() => {
       dwell = 0;
-      if (!gate && !cap && !controlled && !busy && edges[near]) openGate(near, edges[near], lastMove);
+      if (!gate && !cap && !controlled && !busy && edges[by]) openGate(by, edges[by], lastMove);
     }, 450);
     lastMove = e;
-    if (near) bulgeTo((1 - dist(near, e) / 48) * 18, near, along(near, e.clientX, e.clientY));
-    else bulgeTo(0);
+    if (near) glow(1 - dist(near, e) / NEAR, near, along(near, e.clientX, e.clientY));
+    else glow(0);
   }
   on(window, 'mousemove', (e) => checkEdge(e, false), true);
   on(document, 'mouseout', (e) => { if (!e.relatedTarget) checkEdge(e, true); }, true);
@@ -449,12 +430,12 @@
     // x, y là tổng quãng đường từ lúc sang máy: mất một gói thì gói sau tự bù.
     cap = { port, side, at: ratio * along(side, innerWidth, innerHeight), entered: false, sid: Math.random(), seq: 0, x: 0, y: 0, wx: 0, wy: 0, moved: false, ts: performance.now(), raf: 0, timer: 0, mod: 0, prevFocus: document.activeElement };
     const mine = cap;
-    bulgeTo(32, side, cap.at);
+    flash(side, cap.at, 1);
     port.onMessage.addListener((m) => {
       if (cap !== mine) return;
       if (m.t === 'entered') {
         cap.entered = true;
-        bulgeTo(5); // vệt nhỏ ở lại cạnh, cho biết chuột đang ở phía nào
+        glow(1, side, cap.at); // vạch ở lại cạnh, cho biết chuột đang ở phía nào
         clearTimeout(cap.wait);
         showGuide(target.name, side);
       } else end(m.reason);
@@ -497,7 +478,7 @@
     clearTimeout(c.wait);
     c.port.disconnect(); // offscreen sẽ báo máy kia thoát
     shade.classList.remove('hold', 'on');
-    if (c.entered) bulgeTo(0, c.side, c.at, 32); else bulgeTo(0);
+    if (c.entered) flash(c.side, c.at, 0); else glow(0);
     ime.blur();
     c.prevFocus?.focus?.({ preventScroll: true });
     if (document.pointerLockElement === host) document.exitPointerLock();
@@ -523,6 +504,23 @@
   const emit = (m) => cap.port.postMessage({ mod: cap.mod, ...m, sid: cap.sid, seq: ++cap.seq, ts: cap.ts, x: cap.x, y: cap.y });
   const post = (m) => { flush(); emit(m); };
 
+  // Phím paste không gửi đi ngay: để Chrome bắn sự kiện paste vào ô ẩn, đọc được clipboard máy này mà không cần xin quyền.
+  const MAX_CLIP = 1e6;
+  const isMac = /Mac/.test(navigator.platform);
+  const isPaste = (e) => e.key.toLowerCase() === 'v' && !e.altKey && (isMac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey);
+  function awaitPaste(e) {
+    commitIme();
+    flush();
+    clearTimeout(cap.pasting);
+    cap.pasteMod = modOf(e);
+    cap.pasting = setTimeout(() => { if (cap) sendPaste({}); }, 250); // không có sự kiện: máy kia dán clipboard của nó
+  }
+  function sendPaste(clip) {
+    clearTimeout(cap.pasting);
+    post({ t: 'paste', ...clip, mod: cap.pasteMod || 0 });
+    cap.pasteMod = 0;
+  }
+
   const forward = {
     mousemove(e) {
       cap.x += e.movementX; cap.y += e.movementY; cap.mod = modOf(e); cap.moved = true; cap.ts = e.timeStamp;
@@ -541,10 +539,14 @@
       // macOS không phát keyup của phím thường khi đang giữ Cmd.
       if (e.metaKey && e.key !== 'Meta') post({ ...k, down: 0 });
     },
+    paste(e) {
+      const text = e.clipboardData.getData('text/plain'), html = e.clipboardData.getData('text/html');
+      sendPaste(text.length > MAX_CLIP ? {} : { text, html: html.length > MAX_CLIP ? '' : html });
+    },
     keyup(e) { post({ t: 'k', down: 0, key: e.key, code: e.code, vk: e.keyCode, mod: modOf(e) }); },
   };
   const swallow = ['click', 'dblclick', 'auxclick', 'contextmenu', 'keypress', 'pointerdown', 'pointerup', 'pointermove',
-    'pointerrawupdate', 'mouseover', 'mouseout', 'copy', 'cut', 'paste', 'dragstart', 'selectstart'];
+    'pointerrawupdate', 'mouseover', 'mouseout', 'copy', 'cut', 'dragstart', 'selectstart'];
   for (const type of [...Object.keys(forward), ...swallow]) {
     on(window, type, (e) => {
       if (!cap || !e.isTrusted) return;
@@ -555,6 +557,7 @@
         if (type === 'keydown' && /^(Tab|Arrow|Home|End|Page)/.test(e.key)) cap.navKey = { key: e.key, code: e.code, mod: modOf(e), at: e.timeStamp };
         return;
       }
+      if (type === 'keydown' && isPaste(e)) { awaitPaste(e); return; }
       e.preventDefault();
       forward[type]?.(e);
     }, { capture: true, passive: false });
@@ -687,13 +690,13 @@
       if (m.fit) toBg({ op: 'view', w: innerWidth, h: innerHeight });
       const at = along(m.side, m.x, m.y);
       if (m.enter) {
-        bulgeTo(0, m.side, at, 34);
+        flash(m.side, at, 0);
         if (!calm.matches) cursor.firstElementChild?.animate([{ transform: 'scale(.3)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 180, easing: 'ease-out' });
-      } else if (m.push) bulgeTo(8 + m.push * 26, m.side, at);
-      else if (bulge.goal) bulgeTo(0);
+      } else if (m.push) glow(0.3 + m.push * 0.7, m.side, at, 1 + m.push * 1.5);
+      else glow(0);
     } else if (m.op === 'notice') say(m.text);
     else if (m.op === 'menu') { if (controlled) openMenu(m); }
-    else if (m.op === 'cursor-hide') { showCursor(false); bulgeTo(0); }
+    else if (m.op === 'cursor-hide') { showCursor(false); glow(0); }
   });
   const toBg = (m) => chrome.runtime.sendMessage({ to: 'bg', ...m }).catch(() => null);
   on(window, 'resize', () => {
@@ -703,7 +706,7 @@
 
   // ---------- Khởi động ----------
   const setEdges = (v) => { edges = paused ? {} : v || {}; if (gate && !edges[gate.side]) closeGate(); mount(); drawStrips(); };
-  const setMine = (v) => { myCursor = clean(v); drawMini(); };
+  const setMine = (v) => { myCursor = clean(v); };
   chrome.storage.local.get(['edges', 'cursor']).then((r) => { setEdges(r.edges); setMine(r.cursor); });
   chrome.storage.onChanged.addListener((c, area) => { if (area !== 'local') return; if (c.edges) setEdges(c.edges.newValue); if (c.cursor) setMine(c.cursor.newValue); });
   // Trang được Back/Forward khôi phục nguyên trạng thái cũ: hỏi lại xem còn bị điều khiển không.

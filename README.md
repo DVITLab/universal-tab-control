@@ -9,7 +9,9 @@ A Chrome extension: push your pointer through the edge of a tab to control the o
 4. Open the popup and drag the other device to the side you want. The other computer accepts automatically. To block it, turn off **Allow control from other devices** there.
 5. On any web page, push the pointer through that edge. Push back or press `Esc` to return.
 
-Rest the pointer at the edge to open it: click the blue pointer to cross, or use the buttons to send the current tab or turn the edge off on that page.
+Copy and paste work across both computers while you control the other tab, with the keyboard or the right-click menu.
+
+Rest the pointer at the edge to see the other device's name: click it to cross, or click **⋯** to send the current tab or turn the edge off on that page.
 
 If the computers don't find each other, open **Pair with a Code** in the popup.
 
@@ -28,5 +30,5 @@ Pick your pointer's shape and color under **Pointer** in the popup. The other de
 ## Limits
 - Web pages only: not `chrome://` pages, the Chrome Web Store, or the tab strip.
 - Browser and system shortcuts (such as Cmd+T and Cmd+W) still act on the computer you're typing on.
-- The clipboard isn't shared.
+- Only text is shared between clipboards, not images or files. Text copied by a page's own “Copy” button may stay on that computer.
 - Networks that isolate devices (guest and some office Wi-Fi) block the connection.

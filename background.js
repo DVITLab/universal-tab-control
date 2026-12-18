@@ -46,8 +46,8 @@ async function ensureOffscreen() {
   if (await chrome.offscreen.hasDocument()) return;
   creating ??= (async () => {
     await chrome.offscreen.createDocument({
-      url: 'offscreen.html', reasons: ['WEB_RTC'],
-      justification: 'Keep the WebRTC connection between devices',
+      url: 'offscreen.html', reasons: ['WEB_RTC', 'CLIPBOARD'],
+      justification: 'Keep the WebRTC connection between devices and share copied text over it',
     });
     await chrome.runtime.sendMessage({ to: 'off', op: 'init', me: { ...(await getMe()), v: VERSION } });
   })().finally(() => { creating = null; });
@@ -507,6 +507,13 @@ const input = {
     return () => { cdp('Input.dispatchMouseEvent', ev).catch(() => {}); };
   },
   k: (m) => () => pressKey(m),
+  // Paste ở máy chính: nội dung đi kèm luôn, chép vào clipboard máy này rồi dán như thường.
+  paste(m) {
+    return async () => {
+      await takeClip(m);
+      await editKey('v', num(m.mod, 15) & 8);
+    };
+  },
   text(m) {
     rc.comp = '';
     return () => cdp('Input.insertText', { text: String(m.text).slice(0, 2000) });
@@ -548,6 +555,7 @@ async function pressKey(m) {
 async function onRemote(id, m) {
   if (m.t === 'enter') return inputQueue(() => enter(id, m));
   if (m.t === 'm' || m.t === 'exit' || Object.hasOwn(input, m.t)) return onInput(id, m);
+  if (m.t === 'clip-is') { if (gotClip?.peer === id) gotClip.done(m); return; }
   if (m.t === 'hello') { await remember(id, m.name, m.os, m.v); return refreshEdges(); }
   if (m.t === 'layout' && isSide(m.side)) return place(id, m.side);
   if (m.t === 'unlink') return place(id, null);
@@ -675,6 +683,42 @@ async function openMenu(m) {
   }, { frameId: 0 });
 }
 
+// ---------- Clipboard dùng chung ----------
+const sameText = (a, b) => a?.replace(/\r\n/g, '\n') === b?.replace(/\r\n/g, '\n');
+// rc.clip: chữ mà hai máy đang cùng có. rc.ownClip: máy này vừa copy thứ không phải chữ (như ảnh), nó mới hơn clipboard máy chính.
+async function takeClip({ text, html }) {
+  if (typeof text !== 'string' || !text) return;
+  if (rc.ownClip && rc.clip == null) rc.clip = text;
+  if (sameText(text, rc.clip)) return; // giữ bản gốc ở đây, còn đủ định dạng
+  if (await off('writeClip', { text, html: typeof html === 'string' ? html : '' })) Object.assign(rc, { clip: text, ownClip: false });
+}
+
+// Vừa copy trong trang đang bị điều khiển: gửi cho máy chính.
+async function shareClip() {
+  const s = rc;
+  await new Promise((done) => setTimeout(done, 30)); // Chrome ghi clipboard ngay sau sự kiện copy
+  const clip = await off('readClip');
+  if (rc === s) Object.assign(s, clip.text ? { clip: clip.text, ownClip: false } : { clip: null, ownClip: true });
+  if (clip.text) await sendPeer(s.peer, { t: 'clip', ...clip });
+}
+
+// Paste từ menu: hỏi máy chính đang có gì trong clipboard.
+let gotClip = null;
+async function askClip() {
+  const { peer } = rc;
+  const answer = new Promise((done) => { gotClip = { peer, done }; });
+  await sendPeer(peer, { t: 'want-clip' });
+  const clip = await atMost(1200, answer);
+  gotClip = null;
+  if (clip && rc) await takeClip(clip);
+}
+
+async function editKey(key, shift = 0) {
+  const k = { key, code: `Key${key.toUpperCase()}`, vk: key.toUpperCase().charCodeAt(0), mod: (rc.mac !== rc.swap ? 4 : 2) | shift };
+  await pressKey({ ...k, down: 1 });
+  await pressKey({ ...k, down: 0 });
+}
+
 const EDIT = { cut: 'x', copy: 'c', paste: 'v', all: 'a' };
 async function menuAction(act) {
   const { tabId, menu } = rc;
@@ -683,10 +727,8 @@ async function menuAction(act) {
     if (url) await chrome.tabs.create({ url, active: false, index: cur.index + 1, openerTabId: tabId });
   };
   if (Object.hasOwn(EDIT, act)) {
-    const key = EDIT[act];
-    const k = { key, code: `Key${key.toUpperCase()}`, vk: key.toUpperCase().charCodeAt(0), mod: rc.mac !== rc.swap ? 4 : 2 };
-    await pressKey({ ...k, down: 1 });
-    return pressKey({ ...k, down: 0 });
+    if (act === 'paste') await askClip();
+    return editKey(EDIT[act]);
   }
   switch (act) {
     case 'back': return chrome.tabs.goBack(tabId);
@@ -723,6 +765,7 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
     if (!sender.tab || rc?.tabId !== sender.tab.id) { reply(null); return; }
     if (m.op === 'menu') { inputQueue(() => rc?.tabId === sender.tab.id && guarded(() => openMenu(m))); return; }
     if (m.op === 'menu-act' && sender.frameId === 0) { inputQueue(() => rc?.tabId === sender.tab.id && guarded(() => menuAction(m.act), /tab$/.test(m.act) ? 25000 : 2500)); return; }
+    if (m.op === 'copied') { shareClip().catch((e) => console.warn('[universal-mouse] clipboard', e)); return; }
     if (m.op === 'view') resizeView(num(m.w), num(m.h));
     reply({ x: rc.x, y: rc.y, look: rc.look });
     return;
