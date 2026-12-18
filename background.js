@@ -389,6 +389,7 @@ function queueMove(m) {
 
 // Không bao giờ chờ một lệnh quá lâu: trang đang chuyển hoặc bị treo có thể không trả lời,
 // và một lệnh kẹt sẽ làm mọi cú bấm sau đó mất tác dụng.
+const within = (ms, promise) => Promise.race([promise, new Promise((_, fail) => setTimeout(() => fail(new Error('Timed out')), ms))]);
 const atMost = (ms, promise) => Promise.race([promise, new Promise((done) => setTimeout(done, ms))]);
 
 // Bật cờ chặn menu gốc ở mọi frame, kể cả frame vừa được trang tạo thêm.
@@ -398,10 +399,10 @@ async function blockNativeMenu(tabId) {
   await chrome.scripting.executeScript({ target, injectImmediately: true, func: () => { globalThis.__utcControlled = true; } }).catch(() => {});
 }
 
-async function guarded(fn) {
-  try { await atMost(2500, fn()); } catch (e) {
+async function guarded(fn, ms = 2500) {
+  try { await atMost(ms, fn()); } catch (e) {
     console.warn('[universal-mouse] input', e);
-    if (rc && !attached.has(rc.tabId)) await leave('The other tab was closed or stopped control');
+    if (rc && !rc.switching && !attached.has(rc.tabId)) await leave('The other tab was closed or stopped control');
   }
 }
 
@@ -415,7 +416,7 @@ function onInput(id, m) {
   if (rc.peer !== id || rc.leaving) return;
   const fresh = m.seq > rc.seq && (m.x !== rc.tx || m.y !== rc.ty);
   track(m);
-  if (rc.leaving) return;
+  if (rc.leaving || rc.switching) return; // đang chuyển tab: chỉ nhớ vị trí, không bấm vào đâu cả
   if (m.t === 'm') { if (fresh) queueMove(m); return; }
   rc.nextMove = null; // các lần di chuột sau không được nhảy lên trước sự kiện này
   const s = rc;
@@ -507,43 +508,96 @@ chrome.debugger.onDetach.addListener(({ tabId }, reason) => {
 
 // Click mở tab mới hoặc đổi tab: con trỏ đi theo tab đang hiện.
 chrome.tabs.onActivated.addListener(({ tabId }) => {
-  if (!rc || rc.tabId === tabId) return;
+  if (!rc || rc.tabId === tabId || rc.switching) return;
   inputQueue(() => followTo(tabId));
 });
 
+// Đưa con trỏ ảo sang tab khác. Gắn vào tab mới xong mới rời tab cũ.
+async function moveTo(tabId) {
+  const old = rc.tabId;
+  const view = await takeTab(tabId, rc.look);
+  if (!rc) return;
+  Object.assign(rc, { tabId, w: view.w, h: view.h, buttons: 0, menu: null, comp: '', nextMove: null });
+  rc.x = Math.min(rc.x, view.w - 1);
+  rc.y = Math.min(rc.y, view.h - 1);
+  rc.held.clear();
+  await drawCursor();
+  if (old !== tabId) letGo(old);
+}
+
+function letGo(tabId) {
+  hideCursor(tabId);
+  if (attached.delete(tabId)) chrome.debugger.detach({ tabId }).catch(() => {});
+}
+
+// Tab đổi do bấm link mở tab mới, hoặc do người ngồi ở máy này.
 async function followTo(tabId) {
-  if (!rc || rc.tabId === tabId) return;
-  hideCursor(rc.tabId);
-  try {
-    const view = await takeTab(tabId, rc.look);
-    Object.assign(rc, { tabId, w: view.w, h: view.h, buttons: 0, menu: null });
-    rc.x = Math.min(rc.x, view.w - 1);
-    rc.y = Math.min(rc.y, view.h - 1);
-    rc.held.clear();
-    await drawCursor();
-  } catch { await leave('The new tab on the other device can’t be controlled'); }
+  if (!rc || rc.tabId === tabId || rc.switching) return;
+  const s = rc;
+  rc.switching = true;
+  try { await within(6000, moveTo(tabId)); } catch {
+    letGo(tabId);
+    if (rc === s) await leave('The tab now open on the other device can’t be controlled');
+  } finally { s.switching = false; }
 }
 
 // ---------- Menu chuột phải của con trỏ ảo ----------
 const isWeb = (url) => /^https?:/.test(url || '');
-// Tab kế bên mà con trỏ ảo vào được (bỏ qua chrome:// và tương tự).
-async function neighbour(step) {
+// Các tab khác cùng cửa sổ, theo thứ tự sẽ gặp khi đi về hướng `step`.
+async function otherTabs(step) {
   const cur = await chrome.tabs.get(rc.tabId);
-  const tabs = (await chrome.tabs.query({ windowId: cur.windowId })).filter((t) => t.id === cur.id || isWeb(t.url));
+  const tabs = (await chrome.tabs.query({ windowId: cur.windowId })).filter((t) => t.id === cur.id || isWeb(t.url || t.pendingUrl));
   const i = tabs.findIndex((t) => t.id === cur.id);
-  return tabs.length > 1 ? tabs[(i + step + tabs.length) % tabs.length] : null;
+  return tabs.slice(1).map((_, k) => tabs[(i + step * (k + 1) + tabs.length * 2) % tabs.length]);
+}
+
+// Chuyển sang tab gần nhất điều khiển được. Thử trước khi chuyển, để không bao giờ dừng ở tab mà chuột ảo không dùng được.
+async function switchTab(step, closeOld) {
+  const s = rc, from = rc.tabId;
+  rc.switching = true;
+  try {
+    for (const t of await otherTabs(step)) {
+      try {
+        // Tab đang ngủ chỉ tải lại khi được mở ra.
+        if (t.discarded || t.status === 'unloaded') {
+          await chrome.tabs.update(t.id, { active: true });
+          await untilLoaded(t.id);
+        }
+        await within(3000, takeTab(t.id, s.look));
+        await chrome.tabs.update(t.id, { active: true });
+        await within(3000, moveTo(t.id));
+        if (closeOld) await chrome.tabs.remove(from);
+        return;
+      } catch (e) {
+        console.warn('[universal-mouse] skip tab', t.id, e);
+        if (rc !== s) return;
+        if (t.id !== rc.tabId) letGo(t.id);
+      }
+    }
+    // Không có tab nào dùng được: ở lại tab cũ.
+    await chrome.tabs.update(from, { active: true });
+    chrome.tabs.sendMessage(from, { op: 'notice', text: 'No other tab can be controlled' }, { frameId: 0 }).catch(() => {});
+  } finally { s.switching = false; }
+}
+
+async function untilLoaded(tabId) {
+  for (let i = 0; i < 40; i++) {
+    const t = await chrome.tabs.get(tabId);
+    if (!t.discarded && t.status === 'complete') return;
+    await new Promise((done) => setTimeout(done, 200));
+  }
 }
 
 async function openMenu(m) {
   const s = rc;
   const { known } = await getLocal();
   const { currentIndex: at, entries } = await cdp('Page.getNavigationHistory');
-  const other = await neighbour(1);
+  const others = await otherTabs(1);
   if (rc !== s) return;
   rc.menu = { link: isWeb(m.link) ? m.link : '', image: isWeb(m.image) ? m.image : '' };
   await chrome.tabs.sendMessage(rc.tabId, {
     op: 'menu', x: rc.x, y: rc.y, ...rc.menu, editable: !!m.editable, selected: !!m.selected,
-    back: at > 0, forward: at < entries.length - 1, tabs: !!other, peer: known[rc.peer]?.name || 'Other device',
+    back: at > 0, forward: at < entries.length - 1, tabs: others.length > 0, peer: known[rc.peer]?.name || 'Other device',
   }, { frameId: 0 });
 }
 
@@ -571,13 +625,9 @@ async function menuAction(act) {
       const { url } = await chrome.tabs.get(tabId);
       return isWeb(url) && sendPeer(rc.peer, { t: 'tab', url });
     }
-    case 'prev-tab': case 'next-tab': case 'close-tab': {
-      const next = await neighbour(act === 'prev-tab' ? -1 : 1);
-      if (!next) return;
-      await chrome.tabs.update(next.id, { active: true });
-      await followTo(next.id);
-      if (act === 'close-tab' && rc?.tabId === next.id) await chrome.tabs.remove(tabId);
-    }
+    case 'prev-tab': return switchTab(-1);
+    case 'next-tab': return switchTab(1);
+    case 'close-tab': return switchTab(1, true);
   }
 }
 
@@ -598,7 +648,7 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
     }
     if (!sender.tab || rc?.tabId !== sender.tab.id) { reply(null); return; }
     if (m.op === 'menu') { inputQueue(() => rc?.tabId === sender.tab.id && guarded(() => openMenu(m))); return; }
-    if (m.op === 'menu-act' && sender.frameId === 0) { inputQueue(() => rc?.tabId === sender.tab.id && guarded(() => menuAction(m.act))); return; }
+    if (m.op === 'menu-act' && sender.frameId === 0) { inputQueue(() => rc?.tabId === sender.tab.id && guarded(() => menuAction(m.act), /tab$/.test(m.act) ? 25000 : 2500)); return; }
     if (m.op === 'view') { rc.w = num(m.w); rc.h = num(m.h); }
     reply({ x: rc.x, y: rc.y, look: rc.look });
     return;

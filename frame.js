@@ -1,18 +1,23 @@
 // Runs in every frame. While this tab is being controlled, Chrome's own context menu must never open:
 // the virtual pointer can't reach it, and an open one blocks all further input.
 (() => {
-  if (globalThis.__utcFrame) return;
-  globalThis.__utcFrame = true;
+  if (globalThis.__utcFrame?.()) return;
+  globalThis.__utcFrame = () => !!chrome.runtime?.id; // false once an extension update has cut this copy off
+  // Every listener goes through here, so a copy left over from before an update can be switched off.
+  const life = new AbortController();
+  const on = (target, type, fn, opt) => target.addEventListener(type, fn, { ...(typeof opt === 'object' ? opt : { capture: !!opt }), signal: life.signal });
+  document.dispatchEvent(new Event('utc-new-frame'));
+  on(document, 'utc-new-frame', () => { life.abort();  });
   // background.js also sets this flag directly, right before every right-click.
   globalThis.__utcControlled ??= false;
   const sync = () => chrome.runtime.sendMessage({ to: 'bg', op: 'hello' })
     .then((p) => { globalThis.__utcControlled = !!p; }).catch(() => {});
   chrome.runtime.onMessage.addListener((m) => { if (m.op === 'controlled') globalThis.__utcControlled = m.on; });
   sync();
-  addEventListener('pageshow', (e) => { if (e.persisted) sync(); }); // restored by Back/Forward
+  on(window, 'pageshow', (e) => { if (e.persisted) sync(); }); // restored by Back/Forward
 
   // First in line, so nothing the page does can let the native menu through.
-  addEventListener('contextmenu', (e) => {
+  on(window, 'contextmenu', (e) => {
     if (!globalThis.__utcControlled || !e.isTrusted) return;
     e.preventDefault();
     e.stopImmediatePropagation();

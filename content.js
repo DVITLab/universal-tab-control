@@ -1,6 +1,11 @@
 (() => {
-  if (globalThis.__universalMouse) return;
-  globalThis.__universalMouse = true;
+  if (globalThis.__universalMouse?.()) return;
+  globalThis.__universalMouse = () => !!chrome.runtime?.id; // false once an extension update has cut this copy off
+  // Every listener goes through here, so a copy left over from before an update can be switched off.
+  const life = new AbortController();
+  const on = (target, type, fn, opt) => target.addEventListener(type, fn, { ...(typeof opt === 'object' ? opt : { capture: !!opt }), signal: life.signal });
+  document.dispatchEvent(new Event('utc-new-page'));
+  on(document, 'utc-new-page', () => { life.abort(); host.remove(); });
 
   const SIDES = ['left', 'right', 'top', 'bottom'];
   const NEED_SHIFT = { top: true }; // cạnh trên là đường lên thanh tab, nên phải giữ Shift
@@ -205,7 +210,7 @@
     say(ok ? 'Copied' : 'Couldn’t copy', { ms: 1200 });
   }
   for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click', 'dblclick', 'contextmenu']) {
-    addEventListener(type, (e) => {
+    on(window, type, (e) => {
       if (!menuOpen || !e.isTrusted) return;
       const inside = e.target === host && menu.contains(root.elementFromPoint(e.clientX, e.clientY));
       if (!inside && e.button === 2) { // bấm phải chỗ khác: mở menu mới ở đó
@@ -223,8 +228,8 @@
       else toBg({ op: 'menu-act', act });
     }, true);
   }
-  addEventListener('wheel', (e) => { if (menuOpen && e.target !== host) closeMenu(); }, { capture: true, passive: true });
-  addEventListener('keydown', () => { if (menuOpen) closeMenu(); }, true);
+  on(window, 'wheel', (e) => { if (menuOpen && e.target !== host) closeMenu(); }, { capture: true, passive: true });
+  on(window, 'keydown', () => { if (menuOpen) closeMenu(); }, true);
 
   const DEPTH = 54, REACH = 100, HALF = 160;
   let gate = null; // {side, at, target, tried, timer}. tried: Chrome vừa từ chối khóa chuột, phải bấm
@@ -280,7 +285,7 @@
 
   // Bắt ngay ở window để trang web không thấy cú bấm này (tránh đóng menu, mất con trỏ nhập).
   for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) {
-    addEventListener(type, (e) => {
+    on(window, type, (e) => {
       if (!gate || e.target !== host) return;
       e.stopImmediatePropagation();
       e.preventDefault();
@@ -365,8 +370,8 @@
     if (near) bulgeTo((1 - dist(near, e) / 48) * 18, near, along(near, e.clientX, e.clientY));
     else bulgeTo(0);
   }
-  addEventListener('mousemove', (e) => checkEdge(e, false), true);
-  document.addEventListener('mouseout', (e) => { if (!e.relatedTarget) checkEdge(e, true); }, true);
+  on(window, 'mousemove', (e) => checkEdge(e, false), true);
+  on(document, 'mouseout', (e) => { if (!e.relatedTarget) checkEdge(e, true); }, true);
 
   async function go(side, ratio, at) {
     const target = edges[side];
@@ -486,7 +491,7 @@ showGuide(target.name, side);
   const swallow = ['click', 'dblclick', 'auxclick', 'contextmenu', 'keypress', 'pointerdown', 'pointerup', 'pointermove',
     'pointerrawupdate', 'mouseover', 'mouseout', 'copy', 'cut', 'paste', 'dragstart', 'selectstart'];
   for (const type of [...Object.keys(forward), ...swallow]) {
-    addEventListener(type, (e) => {
+    on(window, type, (e) => {
       if (!cap || !e.isTrusted) return;
       e.stopImmediatePropagation();
       // Bộ gõ (Telex...) đang xử lý phím này: để nó ghép chữ trong ô ẩn, gửi kết quả ở compositionend.
@@ -516,7 +521,7 @@ showGuide(target.name, side);
   }
   ime.addEventListener('blur', () => setTimeout(() => { if (cap) ime.focus({ preventScroll: true }); }));
   for (const type of ['compositionstart', 'compositionupdate', 'compositionend', 'beforeinput', 'input']) {
-    addEventListener(type, (e) => {
+    on(window, type, (e) => {
       if (!cap) return;
       e.stopImmediatePropagation();
       if (cap.skipEnd) return;
@@ -539,11 +544,11 @@ showGuide(target.name, side);
       }
     }, true);
   }
-  document.addEventListener('pointerlockchange', () => {
+  on(document, 'pointerlockchange', () => {
     if (cap && document.pointerLockElement !== host) end(); // Esc, đổi cửa sổ, v.v.
   });
-  addEventListener('blur', (e) => { if (e.target === window) end(); });
-  addEventListener('pagehide', () => end());
+  on(window, 'blur', (e) => { if (e.target === window) end(); });
+  on(window, 'pagehide', () => end());
 
   // ---------- Máy phụ: con trỏ ảo ----------
   function showCursor(on) {
@@ -629,11 +634,12 @@ showGuide(target.name, side);
         if (!calm.matches) cursor.firstElementChild?.animate([{ transform: 'scale(.3)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 180, easing: 'ease-out' });
       } else if (m.push) bulgeTo(8 + m.push * 26, m.side, at);
       else if (bulge.goal) bulgeTo(0);
-    } else if (m.op === 'menu') { if (controlled) openMenu(m); }
+    } else if (m.op === 'notice') say(m.text);
+    else if (m.op === 'menu') { if (controlled) openMenu(m); }
     else if (m.op === 'cursor-hide') { showCursor(false); bulgeTo(0); }
   });
   const toBg = (m) => chrome.runtime.sendMessage({ to: 'bg', ...m }).catch(() => null);
-  addEventListener('resize', () => {
+  on(window, 'resize', () => {
     drawStrips();
     if (controlled) toBg({ op: 'view', w: innerWidth, h: innerHeight });
   });
@@ -644,15 +650,15 @@ showGuide(target.name, side);
   chrome.storage.local.get(['edges', 'cursor']).then((r) => { setEdges(r.edges); setMine(r.cursor); });
   chrome.storage.onChanged.addListener((c, area) => { if (area !== 'local') return; if (c.edges) setEdges(c.edges.newValue); if (c.cursor) setMine(c.cursor.newValue); });
   // Trang được Back/Forward khôi phục nguyên trạng thái cũ: hỏi lại xem còn bị điều khiển không.
-  addEventListener('pageshow', async (e) => {
+  on(window, 'pageshow', async (e) => {
     if (!e.persisted) return;
     const p = await toBg({ op: 'hello' });
     if (p) dress(p.look);
     showCursor(!!p);
     if (p) { moveCursor(p.x, p.y); toBg({ op: 'view', w: innerWidth, h: innerHeight }); }
   });
-  addEventListener('DOMContentLoaded', () => { mount(); drawStrips(); });
-  addEventListener('load', drawStrips);
+  on(window, 'DOMContentLoaded', () => { mount(); drawStrips(); });
+  on(window, 'load', drawStrips);
   // Trang vừa chuyển trong lúc bị điều khiển: vẽ lại con trỏ.
   toBg({ op: 'hello' }).then((p) => { if (p) { dress(p.look); showCursor(true); moveCursor(p.x, p.y); toBg({ op: 'view', w: innerWidth, h: innerHeight }); } });
 })();
