@@ -247,8 +247,7 @@ const uiOps = {
   async reconnect() { await announce(crypto.randomUUID()); await connectAll(true); },
   async sendTab({ id }) {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-    if (!/^https?:/.test(tab?.url || '')) throw new Error('This tab can’t be sent');
-    if (!(await sendPeer(id, { t: 'tab', url: tab.url }))) throw new Error('The other device isn’t connected');
+    await giveTab(id, tab?.url);
   },
   async makeCode() {
     const o = await off('offer', { id: 'manual', force: true });
@@ -559,10 +558,9 @@ async function onRemote(id, m) {
   if (m.t === 'hello') { await remember(id, m.name, m.os, m.v); return refreshEdges(); }
   if (m.t === 'layout' && isSide(m.side)) return place(id, m.side);
   if (m.t === 'unlink') return place(id, null);
-  if (m.t === 'tab' && /^https?:\/\//.test(m.url)) {
-    const { trusted, allow } = await getLocal();
-    if (trusted[id] && allow) await chrome.tabs.create({ url: m.url });
-  }
+  if (m.t === 'tab') return sendPeer(id, { t: 'answer', id: m.id, ok: await openTabFor(id, m.url) });
+  if (m.t === 'want-tab') return sendPeer(id, { t: 'answer', id: m.id, url: await currentUrlFor(id) });
+  if (m.t === 'answer' && asked.get(m.id)?.peer === id) asked.get(m.id).done(m);
 }
 
 chrome.debugger.onDetach.addListener(({ tabId }, reason) => {
@@ -747,9 +745,52 @@ async function menuAction(act) {
   }
 }
 
-async function edgeSend(id, url) {
+// ---------- Chuyển tab giữa hai máy ----------
+const asked = new Map(); // id câu hỏi -> {peer, done}
+async function ask(peer, msg) {
+  const id = crypto.randomUUID();
+  const answer = new Promise((done) => asked.set(id, { peer, done }));
+  try {
+    if (!(await sendPeer(peer, { ...msg, id }))) throw new Error('The other device isn’t connected');
+    const r = await atMost(4000, answer);
+    if (!r) throw new Error('The other device didn’t respond');
+    return r;
+  } finally { asked.delete(id); }
+}
+
+// Xong nghĩa là máy kia báo đã mở được trang.
+async function giveTab(peer, url) {
+  if (!isWeb(url)) throw new Error('This tab can’t be sent');
+  if (!(await ask(peer, { t: 'tab', url })).ok) throw new Error('The other device isn’t accepting tabs');
+}
+
+// Các mục trong menu ⋯ ở cạnh trang. `tab` là tab đã gửi yêu cầu, không tin nội dung tin nhắn.
+async function edgeTab(kind, peer, tab) {
   const { trusted } = await getLocal();
-  return !!trusted[id] && /^https?:/.test(url || '') && sendPeer(id, { t: 'tab', url });
+  if (!trusted[peer]) throw new Error('The other device is no longer paired with this one');
+  if (kind === 'get') {
+    const { url } = await ask(peer, { t: 'want-tab' });
+    if (!isWeb(url)) throw new Error('The other device’s tab can’t be opened here');
+    await chrome.tabs.create({ url, windowId: tab.windowId, index: tab.index + 1, openerTabId: tab.id });
+    return;
+  }
+  await giveTab(peer, tab.url);
+  if (kind !== 'move') return;
+  // Đóng tab cuối cùng sẽ đóng luôn cửa sổ, nên để lại một tab trống.
+  if ((await chrome.tabs.query({ windowId: tab.windowId })).length === 1) await chrome.tabs.create({ windowId: tab.windowId });
+  await chrome.tabs.remove(tab.id);
+}
+
+async function openTabFor(peer, url) {
+  const { trusted, allow } = await getLocal();
+  if (!trusted[peer] || !allow || !isWeb(url)) return false;
+  return chrome.tabs.create({ url }).then(() => true, () => false);
+}
+async function currentUrlFor(peer) {
+  const { trusted, allow } = await getLocal();
+  if (!trusted[peer] || !allow) return '';
+  const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+  return tab && !tab.incognito && isWeb(tab.url) ? tab.url : '';
 }
 
 // ---------- Định tuyến ----------
@@ -757,9 +798,8 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
   if (m.to !== 'bg') return;
   if (!sender.url?.startsWith(chrome.runtime.getURL(''))) {
     // Từ content script: chỉ nhận thông tin khung nhìn của tab đang bị điều khiển.
-    // Nút gửi tab trên cạnh phồng. URL lấy từ chính tab gửi, không tin nội dung tin nhắn.
-    if (m.op === 'edge-send' && sender.tab && sender.frameId === 0) {
-      edgeSend(m.id, sender.tab.url).then((ok) => reply({ ok }), () => reply({ ok: false }));
+    if (m.op === 'edge-tab' && sender.tab && sender.frameId === 0) {
+      edgeTab(m.kind, m.id, sender.tab).then(() => reply({ ok: true }), (e) => reply({ error: e.message }));
       return true;
     }
     if (!sender.tab || rc?.tabId !== sender.tab.id) { reply(null); return; }

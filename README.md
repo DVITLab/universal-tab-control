@@ -11,7 +11,7 @@ A Chrome extension: push your pointer through the edge of a tab to control the o
 
 Copy and paste work across both computers while you control the other tab, with the keyboard or the right-click menu.
 
-Rest the pointer at the edge to see the other device's name: click it to cross, or click **⋯** to send the current tab or turn the edge off on that page.
+Rest the pointer at the edge to see the other device's name: click it to cross, or click **⋯** to send or move this tab to the other device, get the tab open there, or turn the edge off on this page. Only the page's address is passed on.
 
 If the computers don't find each other, open **Pair with a Code** in the popup.
 
