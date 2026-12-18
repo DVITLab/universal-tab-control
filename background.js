@@ -399,6 +399,27 @@ async function blockNativeMenu(tabId) {
   await chrome.scripting.executeScript({ target, injectImmediately: true, func: () => { globalThis.__utcControlled = true; } }).catch(() => {});
 }
 
+// Bấm phải thật chỉ an toàn khi mình nhận được sự kiện trước trang. Trả về true nếu đã tự mở menu thay cho Chrome.
+async function openedOurselves({ x, y }) {
+  const { tabId } = rc;
+  const run = (target, func, args) => within(1000, chrome.scripting.executeScript({ target: { tabId, ...target }, injectImmediately: true, func, args }));
+  let frames = [];
+  try {
+    await atMost(1000, blockNativeMenu(tabId));
+    frames = await run({ allFrames: true }, (x, y) => globalThis.__utcCheck?.(x, y), [x, y]);
+  } catch { /* trang không trả lời: coi như không an toàn */ }
+  const top = frames.find((f) => f.frameId === 0)?.result;
+  let hit = top && { id: 0, ...top };
+  if (top?.child) { // con trỏ đang ở trên một khung con: khung nào vừa thấy chuột sau cùng
+    const last = frames.filter((f) => f.frameId !== 0 && f.result).sort((a, b) => b.result.movedAt - a.result.movedAt)[0];
+    hit = last && last.result.movedAt > 0 && last.result.movedAt >= top.movedAt ? { id: last.frameId, ...last.result } : null;
+  }
+  if (hit && !hit.late) return false;
+  const shown = hit && await run({ frameIds: [hit.id] }, (x, y) => globalThis.__utcOpen(x, y), [x, y]).then((r) => r[0]?.result, () => false);
+  if (!shown) await openMenu({});
+  return true;
+}
+
 async function guarded(fn, ms = 2500) {
   try { await atMost(ms, fn()); } catch (e) {
     console.warn('[universal-mouse] input', e);
@@ -439,7 +460,12 @@ const input = {
     // Trên macOS, Ctrl + bấm trái cũng là bấm phải.
     const opensMenu = m.down && (button === 'right' || (button === 'left' && rc.mac && ev.modifiers & 2));
     return async () => {
-      if (opensMenu) await atMost(1000, blockNativeMenu(rc.tabId));
+      if (opensMenu && await openedOurselves(ev)) {
+        rc.eaten = button; // Chrome không thấy lần bấm này, nên cũng không được thấy lần nhả
+        rc.buttons &= ~bit;
+        return;
+      }
+      if (!m.down && rc.eaten === button) { rc.eaten = null; return; }
       await cdp('Input.dispatchMouseEvent', ev);
     };
   },
@@ -502,7 +528,9 @@ async function onRemote(id, m) {
 chrome.debugger.onDetach.addListener(({ tabId }, reason) => {
   attached.delete(tabId);
   if (rc?.tabId === tabId) {
-    inputQueue(() => leave(reason === 'canceled_by_user' ? 'Control was cancelled on the other device' : 'The other tab was closed'));
+    if (reason === 'canceled_by_user') { inputQueue(() => leave('Control was cancelled on the other device')); return; }
+    rc.switching = true;
+    inputQueue(() => comeBack(tabId));
   }
 });
 
@@ -528,6 +556,20 @@ async function moveTo(tabId) {
 function letGo(tabId) {
   hideCursor(tabId);
   if (attached.delete(tabId)) chrome.debugger.detach({ tabId }).catch(() => {});
+}
+
+// Chrome tự ngắt khi trang chuyển sang file PDF (hoặc nhúng PDF) dù tab vẫn còn: gắn lại.
+async function comeBack(tabId) {
+  const s = rc;
+  if (!s || s.tabId !== tabId) return;
+  try {
+    for (let i = 0; i < 4; i++) {
+      if (!(await chrome.tabs.get(tabId).catch(() => null))) break;
+      try { await within(3000, moveTo(tabId)); return; } catch { await new Promise((done) => setTimeout(done, 300)); }
+      if (rc !== s) return;
+    }
+    if (rc === s) await leave('The other tab was closed or can’t be controlled');
+  } finally { s.switching = false; }
 }
 
 // Tab đổi do bấm link mở tab mới, hoặc do người ngồi ở máy này.

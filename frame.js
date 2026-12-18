@@ -5,9 +5,13 @@
   globalThis.__utcFrame = () => !!chrome.runtime?.id; // false once an extension update has cut this copy off
   // Every listener goes through here, so a copy left over from before an update can be switched off.
   const life = new AbortController();
-  const on = (target, type, fn, opt) => target.addEventListener(type, fn, { ...(typeof opt === 'object' ? opt : { capture: !!opt }), signal: life.signal });
+  const listeners = [];
+  const on = (target, type, fn, opt) => {
+    listeners.push([target, type, fn, { ...(typeof opt === 'object' ? opt : { capture: !!opt }), signal: life.signal }]);
+    target.addEventListener(...listeners.at(-1).slice(1));
+  };
   document.dispatchEvent(new Event('utc-new-frame'));
-  on(document, 'utc-new-frame', () => { life.abort();  });
+  on(document, 'utc-new-frame', () => life.abort());
   // background.js also sets this flag directly, right before every right-click.
   globalThis.__utcControlled ??= false;
   const sync = () => chrome.runtime.sendMessage({ to: 'bg', op: 'hello' })
@@ -16,23 +20,101 @@
   sync();
   on(window, 'pageshow', (e) => { if (e.persisted) sync(); }); // restored by Back/Forward
 
+  // ---------- Are we still first in line? ----------
+  // Not when we arrived after the page's own scripts, or when document.write() wiped every listener.
+  let late = document.readyState !== 'loading';
+  let heard = false;
+  on(window, 'utc-probe', () => { heard = true; }, true);
+  const rearm = () => {
+    if (life.signal.aborted) return;
+    heard = false;
+    window.dispatchEvent(new Event('utc-probe'));
+    if (heard) return;
+    late = true;
+    for (const [target, ...rest] of listeners) target.addEventListener(...rest);
+  };
+  new MutationObserver(rearm).observe(document, { childList: true });
+
+  let movedAt = 0, spot = null;
+  on(window, 'pointermove', (e) => { if (e.isTrusted) { movedAt = Date.now(); spot = { x: e.clientX, y: e.clientY }; } }, { capture: true, passive: true });
+
+  const deepest = (x, y) => {
+    let n = document.elementFromPoint(x, y);
+    for (let inner; (inner = n?.shadowRoot?.elementFromPoint(x, y)) && inner !== n;) n = inner;
+    return n;
+  };
+  // Asked by background.js before each right-click: is a real one safe here?
+  globalThis.__utcCheck = (x, y) => {
+    globalThis.__utcControlled = true;
+    rearm();
+    globalThis.__utcCloseMenu?.(); // look at the page itself, not at a menu left open over it
+    const hit = window === top ? deepest(x, y) : null;
+    // Chrome hides its PDF viewer in a closed shadow root, so it has to be recognised by type.
+    const viewer = document.contentType === 'application/pdf';
+    return { late, movedAt, child: viewer || !!hit?.matches('iframe,frame,embed,object') };
+  };
+  // Used when it isn't: the page gets the event, but Chrome never sees a right-click.
+  globalThis.__utcOpen = (x, y) => {
+    const at = window === top ? { x, y } : spot;
+    const target = at && deepest(at.x, at.y);
+    if (!target) return false;
+    const path = [];
+    for (let n = target; n; n = n.parentNode ?? n.host) path.push(n);
+    offer(target, path, { clientX: at.x, clientY: at.y, screenX: at.x + screenX, screenY: at.y + screenY, button: 2 });
+    return true;
+  };
+
   // First in line, so nothing the page does can let the native menu through.
   on(window, 'contextmenu', (e) => {
     if (!globalThis.__utcControlled || !e.isTrusted) return;
     e.preventDefault();
     e.stopImmediatePropagation();
-    const path = e.composedPath().filter((n) => n instanceof Element);
-    const target = path[0];
-    if (!target) return;
-    // Offer the page a copy of the event. If it cancels it, it has a menu of its own.
-    const copy = new PointerEvent('contextmenu', {
+    const path = e.composedPath();
+    const target = path.find((n) => n instanceof Element);
+    if (target) offer(target, path, e);
+  }, true);
+
+  // Offer the page a copy of the event. If it answers with a menu of its own, ours stays away.
+  // Pages that only forbid right-clicking show nothing, so they get ours.
+  function offer(target, nodes, e) {
+    const path = nodes.filter((n) => n instanceof Element);
+    const changed = new Set();
+    const note = (list) => {
+      for (const r of list) {
+        if (r.type === 'attributes') changed.add(r.target);
+        else for (const n of r.addedNodes) if (n instanceof Element) { changed.add(n); for (const c of [...n.querySelectorAll('*')].slice(0, 200)) changed.add(c); }
+      }
+    };
+    const watch = new MutationObserver(note);
+    watch.observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['style', 'class', 'hidden', 'open', 'aria-hidden', 'data-state'] });
+    const allowed = target.dispatchEvent(new PointerEvent('contextmenu', {
       bubbles: true, cancelable: true, composed: true, view: window, detail: e.detail,
       clientX: e.clientX, clientY: e.clientY, screenX: e.screenX, screenY: e.screenY,
       ctrlKey: e.ctrlKey, shiftKey: e.shiftKey, altKey: e.altKey, metaKey: e.metaKey,
-      button: e.button, buttons: e.buttons, pointerId: e.pointerId, pointerType: e.pointerType, isPrimary: true,
-    });
-    if (!target.dispatchEvent(copy)) return;
+      button: e.button, buttons: e.buttons, pointerId: e.pointerId, pointerType: e.pointerType || 'mouse', isPrimary: true,
+    }));
+    if (allowed) { watch.disconnect(); show(path); return; }
+    setTimeout(() => {
+      note(watch.takeRecords());
+      watch.disconnect();
+      if (![...changed].some((n) => isMenu(n, e.clientX, e.clientY))) show(path);
+    }, 220);
+  }
 
+  // Something floating that just appeared right next to the pointer.
+  function isMenu(n, x, y) {
+    if (!n.isConnected || n === document.body || n === document.documentElement) return false;
+    const r = n.getBoundingClientRect();
+    if (r.width < 40 || r.height < 20 || r.width * r.height > innerWidth * innerHeight * 0.6) return false;
+    if (x < r.left - 30 || x > r.right + 30 || y < r.top - 30 || y > r.bottom + 30) return false;
+    if (!n.checkVisibility({ opacityProperty: false, visibilityProperty: true })) return false;
+    for (let p = n; p && p !== document.body; p = p.parentElement ?? p.getRootNode().host) {
+      if (/^(fixed|absolute)$/.test(getComputedStyle(p).position)) return true;
+    }
+    return false;
+  }
+
+  function show(path) {
     const link = path.find((n) => n.matches('a[href],area[href]'));
     const image = path.find((n) => n.matches('img'));
     const field = path.find((n) => n.matches('input,textarea'));
@@ -46,5 +128,5 @@
       image: image?.currentSrc || image?.src || '',
       editable: editable || path.some((n) => n.isContentEditable), selected,
     }).catch(() => {});
-  }, true);
+  }
 })();

@@ -3,7 +3,11 @@
   globalThis.__universalMouse = () => !!chrome.runtime?.id; // false once an extension update has cut this copy off
   // Every listener goes through here, so a copy left over from before an update can be switched off.
   const life = new AbortController();
-  const on = (target, type, fn, opt) => target.addEventListener(type, fn, { ...(typeof opt === 'object' ? opt : { capture: !!opt }), signal: life.signal });
+  const listeners = [];
+  const on = (target, type, fn, opt) => {
+    listeners.push([target, type, fn, { ...(typeof opt === 'object' ? opt : { capture: !!opt }), signal: life.signal }]);
+    target.addEventListener(...listeners.at(-1).slice(1));
+  };
   document.dispatchEvent(new Event('utc-new-page'));
   on(document, 'utc-new-page', () => { life.abort(); host.remove(); });
 
@@ -37,6 +41,7 @@
     #cursor .ptr{transition:transform .08s}
     #cursor.down .ptr{transform:scale(.85)}
     #cursor .name{padding:4px 11px 5px;border-radius:99px;font:600 12px/1.3 system-ui,sans-serif;white-space:nowrap;max-width:180px;overflow:hidden;text-overflow:ellipsis}
+    #cursor.menu .name{visibility:hidden}
     #shade{position:fixed;inset:0;visibility:hidden;opacity:0;pointer-events:none;cursor:none;display:grid;place-items:center;padding:24px;color:var(--fg);font-family:system-ui,sans-serif;background:var(--tint);backdrop-filter:blur(22px) saturate(var(--sat));transition:opacity .2s}
     #shade .panel{display:grid;justify-items:center;gap:12px;text-align:center;padding:26px 40px;border-radius:30px;background:var(--panel);box-shadow:inset 0 1px 0 var(--rim),inset 0 0 0 .5px var(--rim),0 18px 50px var(--shadow)}
     #shade.hold{visibility:visible;pointer-events:auto}
@@ -52,9 +57,10 @@
     .act svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
     .act:hover{background:var(--fg);color:var(--invert)}
     #tip{position:fixed;display:none;font:500 12.5px/1.3 system-ui,sans-serif;color:var(--fg);background:var(--toast);backdrop-filter:blur(18px) saturate(var(--sat));border-radius:99px;padding:6px 12px;white-space:nowrap;box-shadow:inset 0 1px 0 var(--rim),0 4px 14px var(--shadow)}
+    #veil{position:fixed;inset:0;display:none;pointer-events:auto;cursor:default}
     #menu{position:fixed;display:none;min-width:210px;max-width:300px;max-height:calc(100vh - 16px);overflow-y:auto;box-sizing:border-box;padding:6px;border-radius:14px;pointer-events:auto;cursor:default;font:500 13px/1.3 system-ui,sans-serif;color:var(--fg);background:var(--menu);backdrop-filter:blur(24px) saturate(var(--sat));box-shadow:inset 0 1px 0 var(--rim),0 0 0 .5px var(--shadow),0 14px 40px var(--shadow)}
     #menu button{display:block;width:100%;padding:6px 10px;border:0;border-radius:8px;background:none;color:inherit;font:inherit;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-    #menu button:hover:enabled{background:var(--fg);color:var(--invert)}
+    #menu button.hot{background:var(--fg);color:var(--invert)}
     #menu button:disabled{opacity:.38}
     #menu hr{height:1px;margin:5px 10px;border:0;background:currentColor;opacity:.14}
     #mini{position:fixed;left:0;top:0;width:26px;height:26px;display:none;filter:drop-shadow(0 2px 3px #0007)}
@@ -162,6 +168,9 @@
   tip.id = 'tip';
 
   // ---------- Menu chuột phải (máy phụ) ----------
+  // Tấm trong suốt phủ cả trang khi menu mở: nếu không, cú bấm vào iframe hay PDF sẽ không bao giờ tới được đây để đóng menu.
+  const veil = root.insertBefore(document.createElement('div'), cursor);
+  veil.id = 'veil';
   const menu = root.insertBefore(document.createElement('div'), cursor);
   menu.id = 'menu';
   menu.setAttribute('role', 'menu');
@@ -187,21 +196,32 @@
     ].filter(Boolean);
     menu.replaceChildren(...groups.flatMap((g, i) => (i ? [document.createElement('hr'), ...g] : g)));
     menu.links = { 'copy-link': m.link, 'copy-image': m.image };
-    mount();
-    menu.style.display = 'block';
+    raise();
+    veil.style.display = menu.style.display = 'block';
     menu.scrollTop = 0;
     menuOpen = true;
+    cursor.classList.add('menu'); // nhãn tên không che menu
     const w = menu.offsetWidth, h = menu.offsetHeight;
     menu.style.left = `${Math.max(8, m.x + 3 + w > innerWidth - 8 ? m.x - w - 3 : m.x + 3)}px`;
     menu.style.top = `${Math.max(8, Math.min(m.y + 3, innerHeight - h - 8))}px`;
   }
+  // Tự dò theo tọa độ: khi trang mở hộp thoại modal, trình duyệt coi mọi thứ bên ngoài (gồm menu này) là không bấm được.
+  const within = (n, e) => { const r = n.getBoundingClientRect(); return e.clientX >= r.left && e.clientX < r.right && e.clientY >= r.top && e.clientY < r.bottom; };
+  const itemAt = (e) => [...menu.querySelectorAll('button:enabled')].find((b) => within(b, e));
+  on(window, 'pointermove', (e) => {
+    if (!menuOpen) return;
+    const hot = itemAt(e);
+    for (const b of menu.querySelectorAll('button')) b.classList.toggle('hot', b === hot);
+  }, { capture: true, passive: true });
   function closeMenu() {
     menuOpen = false;
-    menu.style.display = 'none';
+    veil.style.display = menu.style.display = 'none';
+    cursor.classList.remove('menu');
   }
+  globalThis.__utcCloseMenu = closeMenu; // frame.js gọi trước mỗi lần bấm phải
   function copyText(text) {
     const had = document.activeElement;
-    const box = root.appendChild(document.createElement('textarea'));
+    const box = (document.querySelector('dialog:modal') ?? root).appendChild(document.createElement('textarea'));
     box.value = text;
     box.select();
     const ok = document.execCommand('copy');
@@ -212,7 +232,7 @@
   for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click', 'dblclick', 'contextmenu']) {
     on(window, type, (e) => {
       if (!menuOpen || !e.isTrusted) return;
-      const inside = e.target === host && menu.contains(root.elementFromPoint(e.clientX, e.clientY));
+      const inside = within(menu, e);
       if (!inside && e.button === 2) { // bấm phải chỗ khác: mở menu mới ở đó
         if (type === 'mousedown') closeMenu();
         return;
@@ -220,7 +240,7 @@
       e.stopImmediatePropagation();
       e.preventDefault(); // giữ nguyên tiêu điểm và vùng đang chọn của trang
       if (type !== 'click') return;
-      const act = inside && root.elementFromPoint(e.clientX, e.clientY).closest('button:enabled')?.dataset.act;
+      const act = inside && itemAt(e)?.dataset.act;
       if (inside && !act) return;
       closeMenu();
       if (!act) return;
@@ -228,7 +248,7 @@
       else toBg({ op: 'menu-act', act });
     }, true);
   }
-  on(window, 'wheel', (e) => { if (menuOpen && e.target !== host) closeMenu(); }, { capture: true, passive: true });
+  on(window, 'wheel', (e) => { if (menuOpen && !within(menu, e)) closeMenu(); }, { capture: true, passive: true });
   on(window, 'keydown', () => { if (menuOpen) closeMenu(); }, true);
 
   const DEPTH = 54, REACH = 100, HALF = 160;
@@ -302,6 +322,31 @@
   const mount = () => {
     if (document.documentElement && !host.isConnected) document.documentElement.append(host);
   };
+  // Trang dùng document.write() sẽ xóa sạch listener và giao diện của mình: gắn lại.
+  let heard = false;
+  on(window, 'utc-probe-page', () => { heard = true; }, true);
+  new MutationObserver(() => {
+    if (life.signal.aborted) return;
+    heard = false;
+    window.dispatchEvent(new Event('utc-probe-page'));
+    if (heard) return;
+    for (const [target, ...rest] of listeners) target.addEventListener(...rest);
+    mount();
+    drawStrips();
+    if (controlled) raise();
+  }).observe(document, { childList: true });
+  // Nằm trên cả hộp thoại và popover của trang: thứ mở sau cùng trong top layer nằm trên cùng.
+  const raise = () => {
+    mount();
+    try {
+      host.popover = 'manual';
+      if (host.matches(':popover-open')) host.hidePopover();
+      host.showPopover();
+    } catch { /* trang chưa sẵn sàng */ }
+  };
+  const lower = () => { if (host.matches(':popover-open')) host.hidePopover(); host.removeAttribute('popover'); };
+  on(document, 'toggle', (e) => { if (controlled && e.target !== host && e.newState === 'open') raise(); }, true);
+  on(document, 'fullscreenchange', () => { if (controlled) raise(); });
   const strips = {};
   function drawStrips() {
     for (const s of SIDES) {
@@ -557,7 +602,7 @@ showGuide(target.name, side);
     closeGate();
     samples = []; lateness = [];
     cursor.style.display = on ? 'block' : 'none';
-    if (on) mount();
+    if (on) raise(); else lower();
     drawStrips();
   }
   // Vẽ con trỏ theo kiểu máy điều khiển đã chọn, kèm nhãn tên máy đó (như Figma).
