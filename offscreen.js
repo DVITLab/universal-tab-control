@@ -36,7 +36,7 @@ function useChannel(p, dc) {
   dc.onopen = () => {
     if (peers.get(p.id) !== p) return;
     p.open = true;
-    dc.send(JSON.stringify({ t: 'hello', name: me.name, os: me.os }));
+    dc.send(JSON.stringify({ t: 'hello', name: me.name, os: me.os, v: me.v }));
     bg({ op: 'status', id: p.id, open: true });
   };
   dc.onclose = () => { if (peers.get(p.id) === p) closePeer(p.id); };
@@ -166,7 +166,7 @@ chrome.runtime.onConnect.addListener((port) => {
         send(capture.peer, { t: 'exit' });
       }
       capture = { port, peer: msg.peer };
-      if (!send(msg.peer, { t: 'enter', sid: msg.sid, side: msg.side, ratio: msg.ratio, os: me.os })) {
+      if (!send(msg.peer, { t: 'enter', sid: msg.sid, side: msg.side, ratio: msg.ratio, os: me.os, name: me.name, cursor: msg.cursor })) {
         capture = null;
         port.postMessage({ t: 'refused', reason: 'The other device is no longer connected' });
       }

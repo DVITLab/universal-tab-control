@@ -15,8 +15,12 @@ If the computers don't find each other, open **Can't find your other device?** i
 
 To update, run `git pull` and reload the extension on both computers.
 
+Pick your pointer's shape and color under **Pointer style** in the popup. The other device shows it with this device's name. Both devices need the same version.
+
 ## Files
 - `content.js`: edge detection, pointer lock, event forwarding, virtual pointer
+- `cursors.js`: pointer shapes and colors
+- `frame.js`: hands right-clicks to the virtual pointer's own menu, in every frame
 - `offscreen.js`: WebRTC connection
 - `background.js`: device discovery via `storage.sync`, permissions, input replay via `chrome.debugger`
 - `popup.*`: tab arrangement and settings

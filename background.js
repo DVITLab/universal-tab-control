@@ -1,7 +1,10 @@
+importScripts('cursors.js');
+
 const OPP = { left: 'right', right: 'left', top: 'bottom', bottom: 'top' };
 const isSide = (s) => Object.hasOwn(OPP, s);
 const MIN = 60000;
 const RECENT = 11 * MIN; // máy còn sống báo danh mỗi 5 phút
+const VERSION = chrome.runtime.getManifest().version; // offscreen không gọi được getManifest
 const PUSH = 28; // phải đẩy quá cạnh chừng này px mới quay về, tránh lỡ tay
 
 // ---------- Trạng thái ----------
@@ -46,7 +49,7 @@ async function ensureOffscreen() {
       url: 'offscreen.html', reasons: ['WEB_RTC'],
       justification: 'Keep the WebRTC connection between devices',
     });
-    await chrome.runtime.sendMessage({ to: 'off', op: 'init', me: await getMe() });
+    await chrome.runtime.sendMessage({ to: 'off', op: 'init', me: { ...(await getMe()), v: VERSION } });
   })().finally(() => { creating = null; });
   await creating;
 }
@@ -65,7 +68,7 @@ async function announce(boot) {
   const key = `dev:${me.id}`;
   const old = (await chrome.storage.sync.get(key))[key];
   await chrome.storage.sync.set({
-    [key]: { v: chrome.runtime.getManifest().version, name: me.name, os: me.os, seen: Date.now(), boot: boot || old?.boot || crypto.randomUUID() },
+    [key]: { v: VERSION, name: me.name, os: me.os, seen: Date.now(), boot: boot || old?.boot || crypto.randomUUID() },
   });
 }
 
@@ -146,7 +149,8 @@ chrome.runtime.onInstalled.addListener(async () => {
   chrome.alarms.create('heartbeat', { periodInMinutes: 5 });
   // Các tab mở sẵn chưa có content script.
   for (const tab of await chrome.tabs.query({ url: ['http://*/*', 'https://*/*'] })) {
-    chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['content.js'] }).catch(() => {});
+    chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['cursors.js', 'content.js'] }).catch(() => {});
+    chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, files: ['frame.js'] }).catch(() => {});
   }
   await start();
 });
@@ -180,10 +184,10 @@ function place(id, side) {
 const pack = (o) => btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(o))));
 const unpack = (s) => JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(s.trim()), (c) => c.charCodeAt(0))));
 
-async function remember(id, name, os) {
+async function remember(id, name, os, v) {
   await stateQueue(async () => {
     const { known } = await getLocal();
-    known[id] = { name: String(name).slice(0, 40), os: String(os) };
+    known[id] = { name: String(name).slice(0, 40), os: String(os), v: v && String(v).slice(0, 20) };
     await setLocal({ known });
   });
 }
@@ -202,7 +206,7 @@ const uiOps = {
       // Chỉ liệt kê máy đang nối, hoặc vừa rớt. Bản cài cũ ngừng báo danh (hoặc không ghi phiên bản) nên bị ẩn.
       peers: [...map.values()].filter((p) => p.id !== me.id
         && (open.includes(p.id) || (p.v && Date.now() - p.seen < RECENT))).map((p) => ({
-        id: p.id, name: p.name, os: p.os,
+        id: p.id, name: p.name, os: p.os, outdated: open.includes(p.id) && known[p.id]?.v !== VERSION,
         online: open.includes(p.id), rtt: rtt[p.id] ?? null, trusted: !!trusted[p.id],
         side: Object.keys(layout).find((s) => layout[s] === p.id) || null,
       })),
@@ -212,7 +216,7 @@ const uiOps = {
     const me = await getMe();
     me.name = String(name).trim().slice(0, 40) || me.name;
     await setLocal({ me });
-    await off('init', { me });
+    await off('init', { me: { ...me, v: VERSION } });
     await announce();
   },
   async place({ id, side }) {
@@ -257,19 +261,27 @@ const attached = new Set();
 const cdp = (method, params) => chrome.debugger.sendCommand({ tabId: rc.tabId }, method, params);
 const num = (v, max = 1e5) => (Number.isFinite(v) ? Math.max(-max, Math.min(max, v)) : 0);
 
-async function takeTab(tabId) {
+async function takeTab(tabId, look) {
   clearTimeout(detachTimer);
   if (!attached.has(tabId)) {
     await chrome.debugger.attach({ tabId }, '1.3');
     attached.add(tabId);
   }
   await chrome.debugger.sendCommand({ tabId }, 'Emulation.setFocusEmulationEnabled', { enabled: true }).catch(() => {});
-  const show = () => chrome.tabs.sendMessage(tabId, { op: 'cursor-show' }, { frameId: 0 });
-  try { return await show(); } catch {
-    await chrome.scripting.executeScript({ target: { tabId }, files: ['content.js'] });
-    return show();
+  const show = () => chrome.tabs.sendMessage(tabId, { op: 'cursor-show', look }, { frameId: 0 });
+  let view;
+  try { view = await show(); } catch {
+    await chrome.scripting.executeScript({ target: { tabId }, files: ['cursors.js', 'content.js'] });
+    await chrome.scripting.executeScript({ target: { tabId, allFrames: true }, files: ['frame.js'] });
+    view = await show();
   }
+  chrome.tabs.sendMessage(tabId, { op: 'controlled', on: true }).catch(() => {}); // mọi frame
+  return view;
 }
+const hideCursor = (tabId) => {
+  chrome.tabs.sendMessage(tabId, { op: 'cursor-hide' }, { frameId: 0 }).catch(() => {});
+  chrome.tabs.sendMessage(tabId, { op: 'controlled', on: false }).catch(() => {});
+};
 const detachAll = () => {
   for (const tabId of attached) chrome.debugger.detach({ tabId }).catch(() => {});
   attached.clear();
@@ -286,10 +298,12 @@ async function enter(peer, m) {
   if (rc) await release();
   const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
   if (!tab) return refuse('No Chrome window is open on the other device');
+  const { known } = await getLocal();
+  const look = { ...UTC_CURSORS.clean(m.cursor), name: String(m.name || known[peer]?.name || '').slice(0, 40) };
   let view;
   try {
     await chrome.windows.update(tab.windowId, { focused: true });
-    view = await takeTab(tab.id);
+    view = await takeTab(tab.id, look);
   } catch (e) {
     console.warn('[universal-mouse] attach', e);
     detachAll();
@@ -299,7 +313,7 @@ async function enter(peer, m) {
   const back = OPP[m.side];
   const r = Math.max(0, Math.min(1, num(m.ratio)));
   rc = {
-    peer, sid: m.sid, seq: 0, tx: 0, ty: 0, nextMove: null, leaving: false, push: 0, tabId: tab.id, w: view.w, h: view.h, back, buttons: 0, held: new Map(),
+    peer, look, sid: m.sid, seq: 0, tx: 0, ty: 0, nextMove: null, leaving: false, push: 0, tabId: tab.id, w: view.w, h: view.h, back, buttons: 0, held: new Map(),
     mac: os === 'mac', swap: (os === 'mac') !== (m.os === 'mac'),
     x: { left: 2, right: view.w - 2 }[back] ?? r * view.w,
     y: { top: 2, bottom: view.h - 2 }[back] ?? r * view.h,
@@ -319,7 +333,7 @@ async function release() {
       if (s.buttons & bit) await cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x: s.x, y: s.y, button, clickCount: 1 });
     }
   } catch { /* tab đã đóng */ }
-  chrome.tabs.sendMessage(s.tabId, { op: 'cursor-hide' }, { frameId: 0 }).catch(() => {});
+  hideCursor(s.tabId);
   rc = null;
   clearTimeout(detachTimer);
   detachTimer = setTimeout(detachAll, 20000);
@@ -460,7 +474,7 @@ async function pressKey(m) {
 async function onRemote(id, m) {
   if (m.t === 'enter') return inputQueue(() => enter(id, m));
   if (m.t === 'm' || m.t === 'exit' || Object.hasOwn(input, m.t)) return onInput(id, m);
-  if (m.t === 'hello') { await remember(id, m.name, m.os); return refreshEdges(); }
+  if (m.t === 'hello') { await remember(id, m.name, m.os, m.v); return refreshEdges(); }
   if (m.t === 'layout' && isSide(m.side)) return place(id, m.side);
   if (m.t === 'unlink') return place(id, null);
   if (m.t === 'tab' && /^https?:\/\//.test(m.url)) {
@@ -479,17 +493,78 @@ chrome.debugger.onDetach.addListener(({ tabId }, reason) => {
 // Click mở tab mới hoặc đổi tab: con trỏ đi theo tab đang hiện.
 chrome.tabs.onActivated.addListener(({ tabId }) => {
   if (!rc || rc.tabId === tabId) return;
-  inputQueue(async () => {
-    if (!rc || rc.tabId === tabId) return;
-    chrome.tabs.sendMessage(rc.tabId, { op: 'cursor-hide' }, { frameId: 0 }).catch(() => {});
-    try {
-      const view = await takeTab(tabId);
-      Object.assign(rc, { tabId, w: view.w, h: view.h, buttons: 0 });
-      rc.held.clear();
-      await drawCursor();
-    } catch { await leave('The new tab on the other device can’t be controlled'); }
-  });
+  inputQueue(() => followTo(tabId));
 });
+
+async function followTo(tabId) {
+  if (!rc || rc.tabId === tabId) return;
+  hideCursor(rc.tabId);
+  try {
+    const view = await takeTab(tabId, rc.look);
+    Object.assign(rc, { tabId, w: view.w, h: view.h, buttons: 0, menu: null });
+    rc.x = Math.min(rc.x, view.w - 1);
+    rc.y = Math.min(rc.y, view.h - 1);
+    rc.held.clear();
+    await drawCursor();
+  } catch { await leave('The new tab on the other device can’t be controlled'); }
+}
+
+// ---------- Menu chuột phải của con trỏ ảo ----------
+const isWeb = (url) => /^https?:/.test(url || '');
+// Tab kế bên mà con trỏ ảo vào được (bỏ qua chrome:// và tương tự).
+async function neighbour(step) {
+  const cur = await chrome.tabs.get(rc.tabId);
+  const tabs = (await chrome.tabs.query({ windowId: cur.windowId })).filter((t) => t.id === cur.id || isWeb(t.url));
+  const i = tabs.findIndex((t) => t.id === cur.id);
+  return tabs.length > 1 ? tabs[(i + step + tabs.length) % tabs.length] : null;
+}
+
+async function openMenu(m) {
+  const s = rc;
+  const { known } = await getLocal();
+  const { currentIndex: at, entries } = await cdp('Page.getNavigationHistory');
+  const other = await neighbour(1);
+  if (rc !== s) return;
+  rc.menu = { link: isWeb(m.link) ? m.link : '', image: isWeb(m.image) ? m.image : '' };
+  await chrome.tabs.sendMessage(rc.tabId, {
+    op: 'menu', x: rc.x, y: rc.y, ...rc.menu, editable: !!m.editable, selected: !!m.selected,
+    back: at > 0, forward: at < entries.length - 1, tabs: !!other, peer: known[rc.peer]?.name || 'Other device',
+  }, { frameId: 0 });
+}
+
+const EDIT = { cut: 'x', copy: 'c', paste: 'v', all: 'a' };
+async function menuAction(act) {
+  const { tabId, menu } = rc;
+  const open = async (url) => {
+    const cur = await chrome.tabs.get(tabId);
+    if (url) await chrome.tabs.create({ url, active: false, index: cur.index + 1, openerTabId: tabId });
+  };
+  if (Object.hasOwn(EDIT, act)) {
+    const key = EDIT[act];
+    const k = { key, code: `Key${key.toUpperCase()}`, vk: key.toUpperCase().charCodeAt(0), mod: rc.mac !== rc.swap ? 4 : 2 };
+    await pressKey({ ...k, down: 1 });
+    return pressKey({ ...k, down: 0 });
+  }
+  switch (act) {
+    case 'back': return chrome.tabs.goBack(tabId);
+    case 'forward': return chrome.tabs.goForward(tabId);
+    case 'reload': return chrome.tabs.reload(tabId);
+    case 'open-link': return open(menu?.link);
+    case 'open-image': return open(menu?.image);
+    case 'send-link': return menu?.link && sendPeer(rc.peer, { t: 'tab', url: menu.link });
+    case 'send-page': {
+      const { url } = await chrome.tabs.get(tabId);
+      return isWeb(url) && sendPeer(rc.peer, { t: 'tab', url });
+    }
+    case 'prev-tab': case 'next-tab': case 'close-tab': {
+      const next = await neighbour(act === 'prev-tab' ? -1 : 1);
+      if (!next) return;
+      await chrome.tabs.update(next.id, { active: true });
+      await followTo(next.id);
+      if (act === 'close-tab' && rc?.tabId === next.id) await chrome.tabs.remove(tabId);
+    }
+  }
+}
 
 async function edgeSend(id, url) {
   const { trusted } = await getLocal();
@@ -507,8 +582,10 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
       return true;
     }
     if (!sender.tab || rc?.tabId !== sender.tab.id) { reply(null); return; }
+    if (m.op === 'menu') { inputQueue(() => rc?.tabId === sender.tab.id && guarded(() => openMenu(m))); return; }
+    if (m.op === 'menu-act' && sender.frameId === 0) { inputQueue(() => rc?.tabId === sender.tab.id && guarded(() => menuAction(m.act))); return; }
     if (m.op === 'view') { rc.w = num(m.w); rc.h = num(m.h); }
-    reply({ x: rc.x, y: rc.y });
+    reply({ x: rc.x, y: rc.y, look: rc.look });
     return;
   }
   if (m.op === 'remote') { onRemote(m.id, m.msg).catch((e) => console.warn('[universal-mouse]', e)); return; }

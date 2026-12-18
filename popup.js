@@ -87,6 +87,7 @@ async function render() {
   drawn = key;
   if (document.activeElement !== $('name')) $('name').value = me.name;
   $('allow').checked = allow;
+  drawLook();
 
   const s = slots();
   const monitor = (cls, name, label) => make('div', { className: `mon ${cls}`, title: `${label}: ${name}` },
@@ -123,7 +124,8 @@ function row(p) {
   const open = p.online && menuFor === p.id;
   const line = make('div', { className: 'row' },
     make('div', { className: 'who' },
-      make('b', { title: p.name }, p.name, make('i', { textContent: statusOf(p) }))));
+      make('b', { title: p.name }, p.name, make('i', { textContent: statusOf(p) })),
+      make('small', { textContent: p.outdated ? 'Versions differ. Update both devices.' : '' })));
   const n = make('div', { className: p.online && p.side ? 'on' : '' }, line);
   n.dataset.peer = p.id;
   if (!p.online) return n;
@@ -151,6 +153,34 @@ function row(p) {
   }
   return n;
 }
+
+// ---------- Kiểu con trỏ ----------
+const { shapes, colors, clean, svg, ink } = globalThis.UTC_CURSORS;
+let look = clean();
+function drawLook() {
+  $('shapes').replaceChildren(...Object.entries(shapes).map(([shape, { name }]) => {
+    const b = button(`shape-${shape}`, { title: name, ariaLabel: name, ariaPressed: String(look.shape === shape), onclick: () => setLook({ shape }) });
+    b.innerHTML = svg({ shape, color: look.color }, 27);
+    return b;
+  }));
+  $('colors').replaceChildren(...Object.entries(colors).map(([name, color]) => {
+    const b = button(`color-${color}`, { title: name, ariaLabel: name, ariaPressed: String(look.color === color), onclick: () => setLook({ color }) });
+    b.style.setProperty('--c', color);
+    return b;
+  }));
+  $('preview').innerHTML = svg(look, 22);
+  const tag = make('b', { textContent: $('name').value || 'This device' });
+  tag.style.cssText = `background:${look.color};color:${ink(look.color)}`;
+  $('preview').append(tag);
+}
+function setLook(change) {
+  const focus = document.activeElement?.dataset.key;
+  look = clean({ ...look, ...change });
+  chrome.storage.local.set({ cursor: look });
+  drawLook();
+  if (focus) document.querySelector(`[data-key="${CSS.escape(focus)}"]`)?.focus();
+}
+chrome.storage.local.get('cursor').then((r) => { look = clean(r.cursor); drawLook(); });
 
 $('allow').onchange = act(() => call('allow', { on: $('allow').checked }));
 $('name').onchange = act(() => call('rename', { name: $('name').value }));

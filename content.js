@@ -4,6 +4,8 @@
 
   const SIDES = ['left', 'right', 'top', 'bottom'];
   const NEED_SHIFT = { top: true }; // cạnh trên là đường lên thanh tab, nên phải giữ Shift
+  const { clean, svg, ink, shapes } = globalThis.UTC_CURSORS;
+  let myCursor = clean(); // kiểu con trỏ của máy này khi sang máy khác
   let edges = {};
   let armed = null;       // cạnh vừa dùng, chỉ bật lại khi chuột đã rời xa cạnh
   let cap = null;         // đang điều khiển máy khác: {port, dx, dy, raf, ready}
@@ -20,12 +22,16 @@
   const style = new CSSStyleSheet();
   // Frost khi hệ thống ở chế độ sáng, Smoke khi ở chế độ tối.
   style.replaceSync(`
-    :host{--tint:#ffffff59;--panel:linear-gradient(160deg,#ffffffd1,#ffffffa3);--fg:#1b1b1d;--invert:#fff;--dim:#48484d;--key:#ffffffd9;--rim:#fff;--toast:#ffffffd1;--shadow:#00000026;--sat:1.5;--lens:1.05;--g0:#ffffff8c;--g1:#ffffff59;--g2:#ffffffa6}
-    @media(prefers-color-scheme:dark){:host{--tint:#00000040;--panel:linear-gradient(160deg,#2c2c2ed1,#161617cc);--fg:#fff;--invert:#1b1b1d;--dim:#d2d2d6;--key:#ffffff2b;--rim:#ffffff8c;--toast:#242427d1;--shadow:#00000059;--lens:.9;--g0:#1c1c1ea6;--g1:#2c2c2e8c;--g2:#48484c99}}
+    :host{--tint:#ffffff59;--panel:linear-gradient(160deg,#ffffffd1,#ffffffa3);--fg:#1b1b1d;--invert:#fff;--dim:#48484d;--key:#ffffffd9;--rim:#fff;--toast:#ffffffd1;--menu:#ffffffe0;--shadow:#00000026;--sat:1.5;--lens:1.05;--g0:#ffffff8c;--g1:#ffffff59;--g2:#ffffffa6}
+    @media(prefers-color-scheme:dark){:host{--tint:#00000040;--panel:linear-gradient(160deg,#2c2c2ed1,#161617cc);--fg:#fff;--invert:#1b1b1d;--dim:#d2d2d6;--key:#ffffff2b;--rim:#ffffff8c;--toast:#242427d1;--menu:#242427e6;--shadow:#00000059;--lens:.9;--g0:#1c1c1ea6;--g1:#2c2c2e8c;--g2:#48484c99}}
     .strip{position:fixed;pointer-events:auto}
     .left,.right{top:0;bottom:0;width:2px}.top,.bottom{left:0;right:0;height:2px}
     .left{left:0}.right{right:0}.top{top:0}.bottom{bottom:0}
-    #cursor{position:fixed;left:0;top:0;width:19px;height:19px;display:none;transform-origin:1.6px .8px;will-change:transform;filter:drop-shadow(0 1px 2px #0008)}
+    #cursor{position:fixed;left:0;top:0;width:0;height:0;display:none;will-change:transform;filter:drop-shadow(0 2px 5px #00000047)}
+    #cursor>*{position:absolute}
+    #cursor .ptr{transition:transform .08s}
+    #cursor.down .ptr{transform:scale(.85)}
+    #cursor .name{padding:4px 11px 5px;border-radius:99px;font:600 12px/1.3 system-ui,sans-serif;white-space:nowrap;max-width:180px;overflow:hidden;text-overflow:ellipsis}
     #shade{position:fixed;inset:0;visibility:hidden;opacity:0;pointer-events:none;cursor:none;display:grid;place-items:center;padding:24px;color:var(--fg);font-family:system-ui,sans-serif;background:var(--tint);backdrop-filter:blur(22px) saturate(var(--sat));transition:opacity .2s}
     #shade .panel{display:grid;justify-items:center;gap:12px;text-align:center;padding:26px 40px;border-radius:30px;background:var(--panel);box-shadow:inset 0 1px 0 var(--rim),inset 0 0 0 .5px var(--rim),0 18px 50px var(--shadow)}
     #shade.hold{visibility:visible;pointer-events:auto}
@@ -41,8 +47,13 @@
     .act svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
     .act:hover{background:var(--fg);color:var(--invert)}
     #tip{position:fixed;display:none;font:500 12.5px/1.3 system-ui,sans-serif;color:var(--fg);background:var(--toast);backdrop-filter:blur(18px) saturate(var(--sat));border-radius:99px;padding:6px 12px;white-space:nowrap;box-shadow:inset 0 1px 0 var(--rim),0 4px 14px var(--shadow)}
-    #mini{position:fixed;left:0;top:0;width:19px;height:19px;display:none;filter:drop-shadow(0 2px 3px #0007)}
-    #mini svg{width:100%;height:100%;animation:nudge .9s ease-in-out infinite alternate}
+    #menu{position:fixed;display:none;min-width:210px;max-width:300px;max-height:calc(100vh - 16px);overflow-y:auto;box-sizing:border-box;padding:6px;border-radius:14px;pointer-events:auto;cursor:default;font:500 13px/1.3 system-ui,sans-serif;color:var(--fg);background:var(--menu);backdrop-filter:blur(24px) saturate(var(--sat));box-shadow:inset 0 1px 0 var(--rim),0 0 0 .5px var(--shadow),0 14px 40px var(--shadow)}
+    #menu button{display:block;width:100%;padding:6px 10px;border:0;border-radius:8px;background:none;color:inherit;font:inherit;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    #menu button:hover:enabled{background:var(--fg);color:var(--invert)}
+    #menu button:disabled{opacity:.38}
+    #menu hr{height:1px;margin:5px 10px;border:0;background:currentColor;opacity:.14}
+    #mini{position:fixed;left:0;top:0;width:26px;height:26px;display:none;filter:drop-shadow(0 2px 3px #0007)}
+    #mini svg{transform-origin:center;animation:nudge .9s ease-in-out infinite alternate}
     @keyframes nudge{from{transform:scale(1)}to{transform:scale(1.14)}}
     @media(prefers-reduced-motion:reduce){#mini svg{animation:none}}
     #bulge,#lens{position:fixed;left:0;top:0;transform-origin:0 0;display:none}
@@ -59,7 +70,6 @@
   ime.setAttribute('aria-hidden', 'true');
   const note = el('div', 'note');
   const cursor = el('div', 'cursor');
-  cursor.innerHTML = '<svg width="19" height="19" style="display:block" viewBox="0 0 24 24"><path d="M2 1v18l4.7-4.4 3 6.9 3.1-1.3-3-6.8H16z" fill="#1f6feb" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/></svg>';
 
   // Phần cạnh tab phồng lên khi con trỏ đẩy qua, giống Universal Control.
   const svgNS = 'http://www.w3.org/2000/svg';
@@ -80,7 +90,8 @@
   // Con chuột xanh nằm chờ trong phần phồng khi cần một cú click.
   const mini = root.insertBefore(document.createElement('div'), cursor);
   mini.id = 'mini';
-  mini.append(cursor.firstChild.cloneNode(true));
+  const drawMini = () => { mini.innerHTML = svg(myCursor); };
+  drawMini();
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   const bulge = { side: 'left', at: 0, depth: 0, v: 0, goal: 0, raf: 0 };
   // goal: độ phồng muốn đạt tới (px). from: phồng sẵn chừng này rồi mới nảy về goal.
@@ -112,7 +123,7 @@
     lens.style.clipPath = `path("${shape(LENS)}")`;
     const c = d * 0.5;
     const [mx, my] = { left: [c, p], right: [innerWidth - c, p], top: [p, c], bottom: [p, innerHeight - c] }[bulge.side];
-    mini.style.transform = `translate(${mx - 7}px,${my - 9}px)`;
+    mini.style.transform = `translate(${mx - 13}px,${my - 13}px)`;
     const flat = bulge.side === 'left' || bulge.side === 'right';
     actions.forEach((a, i) => {
       const off = (i ? 1 : -1) * 62;
@@ -144,6 +155,76 @@
   const actions = [sendBtn, offBtn];
   const tip = root.insertBefore(document.createElement('div'), cursor);
   tip.id = 'tip';
+
+  // ---------- Menu chuột phải (máy phụ) ----------
+  const menu = root.insertBefore(document.createElement('div'), cursor);
+  menu.id = 'menu';
+  menu.setAttribute('role', 'menu');
+  let menuOpen = false;
+  function openMenu(m) {
+    const item = (act, label, enabled = true) => {
+      const b = document.createElement('button');
+      b.setAttribute('role', 'menuitem');
+      b.tabIndex = -1;
+      b.dataset.act = act;
+      b.textContent = label;
+      b.disabled = !enabled;
+      return b;
+    };
+    const groups = [
+      m.link && [item('open-link', 'Open link in new tab'), item('copy-link', 'Copy link'), item('send-link', `Send link to ${m.peer}`)],
+      m.image && [item('open-image', 'Open image in new tab'), item('copy-image', 'Copy image address')],
+      m.editable ? [item('cut', 'Cut', m.selected), item('copy', 'Copy', m.selected), item('paste', 'Paste'), item('all', 'Select all')]
+        : m.selected && [item('copy', 'Copy')],
+      [item('back', 'Back', m.back), item('forward', 'Forward', m.forward), item('reload', 'Reload')],
+      [item('prev-tab', 'Previous tab', m.tabs), item('next-tab', 'Next tab', m.tabs), item('close-tab', 'Close tab', m.tabs)],
+      [item('send-page', `Send page to ${m.peer}`)],
+    ].filter(Boolean);
+    menu.replaceChildren(...groups.flatMap((g, i) => (i ? [document.createElement('hr'), ...g] : g)));
+    menu.links = { 'copy-link': m.link, 'copy-image': m.image };
+    mount();
+    menu.style.display = 'block';
+    menu.scrollTop = 0;
+    menuOpen = true;
+    const w = menu.offsetWidth, h = menu.offsetHeight;
+    menu.style.left = `${Math.max(8, m.x + 3 + w > innerWidth - 8 ? m.x - w - 3 : m.x + 3)}px`;
+    menu.style.top = `${Math.max(8, Math.min(m.y + 3, innerHeight - h - 8))}px`;
+  }
+  function closeMenu() {
+    menuOpen = false;
+    menu.style.display = 'none';
+  }
+  function copyText(text) {
+    const had = document.activeElement;
+    const box = root.appendChild(document.createElement('textarea'));
+    box.value = text;
+    box.select();
+    const ok = document.execCommand('copy');
+    box.remove();
+    had?.focus?.({ preventScroll: true });
+    say(ok ? 'Copied' : 'Couldn’t copy', { ms: 1200 });
+  }
+  for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click', 'dblclick', 'contextmenu']) {
+    addEventListener(type, (e) => {
+      if (!menuOpen || !e.isTrusted) return;
+      const inside = e.target === host && menu.contains(root.elementFromPoint(e.clientX, e.clientY));
+      if (!inside && e.button === 2) { // bấm phải chỗ khác: mở menu mới ở đó
+        if (type === 'mousedown') closeMenu();
+        return;
+      }
+      e.stopImmediatePropagation();
+      e.preventDefault(); // giữ nguyên tiêu điểm và vùng đang chọn của trang
+      if (type !== 'click') return;
+      const act = inside && root.elementFromPoint(e.clientX, e.clientY).closest('button:enabled')?.dataset.act;
+      if (inside && !act) return;
+      closeMenu();
+      if (!act) return;
+      if (menu.links[act]) copyText(menu.links[act]);
+      else toBg({ op: 'menu-act', act });
+    }, true);
+  }
+  addEventListener('wheel', (e) => { if (menuOpen && e.target !== host) closeMenu(); }, { capture: true, passive: true });
+  addEventListener('keydown', () => { if (menuOpen) closeMenu(); }, true);
 
   const DEPTH = 54, REACH = 100, HALF = 160;
   let gate = null; // {side, at, target, tried, timer}. tried: Chrome vừa từ chối khóa chuột, phải bấm
@@ -322,7 +403,7 @@ showGuide(target.name, side);
       } else end(m.reason);
     });
     port.onDisconnect.addListener(() => { if (cap === mine) end('Lost connection to the extension'); });
-    port.postMessage({ t: 'enter', sid: cap.sid, peer: target.id, side, ratio });
+    port.postMessage({ t: 'enter', sid: cap.sid, cursor: myCursor, peer: target.id, side, ratio });
     shade.classList.add('hold');
     ime.value = '';
     ime.focus({ preventScroll: true });
@@ -467,14 +548,38 @@ showGuide(target.name, side);
   // ---------- Máy phụ: con trỏ ảo ----------
   function showCursor(on) {
     controlled = on;
+    closeMenu();
     closeGate();
     samples = []; lateness = [];
     cursor.style.display = on ? 'block' : 'none';
     if (on) mount();
     drawStrips();
   }
+  // Vẽ con trỏ theo kiểu máy điều khiển đã chọn, kèm nhãn tên máy đó (như Figma).
+  let nameTag = null, tagW = 0, tagH = 0;
+  function dress(v) {
+    const look = clean(v), size = 26, [tx, ty] = shapes[look.shape].tip.map((n) => (n * size) / 24);
+    const ptr = document.createElement('div');
+    ptr.className = 'ptr';
+    ptr.innerHTML = svg(look, size);
+    ptr.style.cssText = `left:${-tx}px;top:${-ty}px;transform-origin:${tx}px ${ty}px`;
+    cursor.replaceChildren(ptr);
+    nameTag = document.createElement('div');
+    nameTag.className = 'name';
+    nameTag.textContent = v?.name || 'Other device'; // luôn hiện, để biết máy nào đang điều khiển
+    nameTag.style.background = look.color;
+    nameTag.style.color = ink(look.color);
+    cursor.append(nameTag);
+    tagW = 0;
+  }
   const moveCursor = (x, y, down) => {
-    cursor.style.transform = `translate(${x - 1.6}px,${y - 0.8}px)${down ? ' scale(.85)' : ''}`;
+    cursor.style.transform = `translate(${x}px,${y}px)`;
+    cursor.classList.toggle('down', !!down);
+    if (!nameTag) return;
+    if (!tagW) { tagW = nameTag.offsetWidth; tagH = nameTag.offsetHeight; }
+    // Sát mép phải hoặc đáy thì lật nhãn sang phía còn chỗ.
+    nameTag.style.left = `${x + 20 + tagW > innerWidth - 4 ? -tagW - 8 : 20}px`;
+    nameTag.style.top = `${y + 22 + tagH > innerHeight - 4 ? -tagH - 6 : 22}px`;
   };
   // Wifi giao gói không đều (im rồi dồn cụm). Phát lại theo mốc thời gian của máy chính,
   // chậm hơn một khoảng `delay` vừa đủ che độ chập chờn đo được.
@@ -513,16 +618,17 @@ showGuide(target.name, side);
     playing = requestAnimationFrame(play);
   }
   chrome.runtime.onMessage.addListener((m, sender, reply) => {
-    if (m.op === 'cursor-show') { end(); showCursor(true); reply({ w: innerWidth, h: innerHeight }); }
+    if (m.op === 'cursor-show') { end(); dress(m.look); showCursor(true); reply({ w: innerWidth, h: innerHeight }); }
     else if (m.op === 'cursor-move') {
       onMove(m);
       const at = along(m.side, m.x, m.y);
       if (m.enter) {
         bulgeTo(0, m.side, at, 34);
-        if (!calm.matches) cursor.firstChild.animate([{ transform: 'scale(.3)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 180, easing: 'ease-out' });
+        if (!calm.matches) cursor.firstElementChild?.animate([{ transform: 'scale(.3)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 180, easing: 'ease-out' });
       } else if (m.push) bulgeTo(8 + m.push * 26, m.side, at);
       else if (bulge.goal) bulgeTo(0);
-    } else if (m.op === 'cursor-hide') { showCursor(false); bulgeTo(0); }
+    } else if (m.op === 'menu') { if (controlled) openMenu(m); }
+    else if (m.op === 'cursor-hide') { showCursor(false); bulgeTo(0); }
   });
   const toBg = (m) => chrome.runtime.sendMessage({ to: 'bg', ...m }).catch(() => null);
   addEventListener('resize', () => {
@@ -532,10 +638,11 @@ showGuide(target.name, side);
 
   // ---------- Khởi động ----------
   const setEdges = (v) => { edges = paused ? {} : v || {}; if (gate && !edges[gate.side]) closeGate(); mount(); drawStrips(); };
-  chrome.storage.local.get('edges').then((r) => setEdges(r.edges));
-  chrome.storage.onChanged.addListener((c, area) => { if (area === 'local' && c.edges) setEdges(c.edges.newValue); });
+  const setMine = (v) => { myCursor = clean(v); drawMini(); };
+  chrome.storage.local.get(['edges', 'cursor']).then((r) => { setEdges(r.edges); setMine(r.cursor); });
+  chrome.storage.onChanged.addListener((c, area) => { if (area !== 'local') return; if (c.edges) setEdges(c.edges.newValue); if (c.cursor) setMine(c.cursor.newValue); });
   addEventListener('DOMContentLoaded', () => { mount(); drawStrips(); });
   addEventListener('load', drawStrips);
   // Trang vừa chuyển trong lúc bị điều khiển: vẽ lại con trỏ.
-  toBg({ op: 'hello' }).then((p) => { if (p) { showCursor(true); moveCursor(p.x, p.y); toBg({ op: 'view', w: innerWidth, h: innerHeight }); } });
+  toBg({ op: 'hello' }).then((p) => { if (p) { dress(p.look); showCursor(true); moveCursor(p.x, p.y); toBg({ op: 'view', w: innerWidth, h: innerHeight }); } });
 })();

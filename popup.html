@@ -66,6 +66,18 @@
   label.row>span{flex:1}
   summary{padding:14px 15px;border-radius:18px}
   .more{padding:0 15px 15px}.more p{margin:0 0 10px;color:var(--dim);font-size:12px}.more p:empty{display:none}
+  #pointer summary{display:flex;align-items:center;min-height:48px;padding:8px 15px}
+  #pointer summary::before{content:"";border:4px solid transparent;border-left:6px solid;border-right:0;margin-right:7px;transition:transform .15s}
+  #pointer[open] summary::before{transform:rotate(90deg)}
+  #pointer summary::-webkit-details-marker{display:none}
+  #preview{margin-left:auto;display:flex;align-items:flex-start;max-width:170px}
+  #preview b{margin:13px 0 0 -3px;padding:2px 9px 3px;border-radius:99px;font-size:11px;font-weight:600;line-height:1.25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .picks{display:flex;justify-content:space-between;margin-bottom:10px}
+  #shapes button{width:54px;height:44px;padding:0;display:grid;place-items:center;border-radius:13px}
+  #shapes button[aria-pressed=true]{outline:2px solid var(--accent)}
+  #colors button{width:30px;height:30px;padding:0;border-radius:50%;background:var(--c);backdrop-filter:none;box-shadow:inset 0 0 0 1px #ffffff40}
+  #colors button[aria-pressed=true]{outline:2px solid var(--accent);outline-offset:2px}
+  .who small{display:block;font-size:11.5px;color:var(--dim)}.who small:empty{display:none}
   .acts{display:flex;gap:6px}
   textarea{width:100%;height:58px;resize:vertical;font:11px ui-monospace,monospace;margin:10px 0;padding:9px 11px;border-radius:14px;background:var(--glass);box-shadow:inset 0 1px 3px var(--shade)}
   textarea::placeholder{color:var(--dim)}
@@ -90,6 +102,13 @@
 <div class="card glass">
   <label class="row"><span>Allow control of this tab</span><input type="checkbox" role="switch" id="allow"></label>
 </div>
+<details class="card glass" id="pointer">
+  <summary><span>Pointer style</span><span id="preview" aria-hidden="true"></span></summary>
+  <div class="more">
+    <div class="picks" id="shapes" role="group" aria-label="Pointer shape"></div>
+    <div class="picks" id="colors" role="group" aria-label="Pointer color"></div>
+  </div>
+</details>
 <details class="card glass" style="margin:0">
   <summary>Can’t find your other device?</summary>
   <div class="more">
@@ -99,5 +118,6 @@
     <p id="codeHelp"></p>
   </div>
 </details>
+<script src="cursors.js"></script>
 <script src="popup.js"></script>
 </html>
