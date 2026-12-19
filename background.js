@@ -673,11 +673,12 @@ async function openMenu(m) {
   const { known } = await getLocal();
   const { currentIndex: at, entries } = await cdp('Page.getNavigationHistory');
   const others = await otherTabs(1);
+  const closed = !!(await lastClosed());
   if (rc !== s) return;
   rc.menu = { link: isWeb(m.link) ? m.link : '', image: isWeb(m.image) ? m.image : '' };
   await chrome.tabs.sendMessage(rc.tabId, {
     op: 'menu', x: rc.x, y: rc.y, ...rc.menu, editable: !!m.editable, selected: !!m.selected,
-    back: at > 0, forward: at < entries.length - 1, tabs: others.length > 0, peer: known[rc.peer]?.name || 'Other device',
+    back: at > 0, forward: at < entries.length - 1, tabs: others.length > 0, closed, peer: known[rc.peer]?.name || 'Other device',
   }, { frameId: 0 });
 }
 
@@ -718,6 +719,16 @@ async function editKey(key, shift = 0) {
 }
 
 const EDIT = { cut: 'x', copy: 'c', paste: 'v', all: 'a' };
+// Tab web đóng gần nhất. Bỏ qua cửa sổ đã đóng và trang chrome://, vì không điều khiển được.
+const lastClosed = async () => (await chrome.sessions.getRecentlyClosed().catch(() => [])).find((c) => isWeb(c.tab?.url))?.tab;
+async function reopenTab() {
+  const last = await lastClosed();
+  if (!last) return;
+  const { tab } = await chrome.sessions.restore(last.sessionId);
+  // Chỉ đợi trang bắt đầu hiện, không đợi tải xong: trang nặng có thể mất nhiều giây.
+  for (let i = 0; i < 20 && !isWeb((await chrome.tabs.get(tab.id)).url); i++) await new Promise((done) => setTimeout(done, 100));
+  await followTo(tab.id);
+}
 async function menuAction(act) {
   const { tabId, menu } = rc;
   const open = async (url) => {
@@ -743,6 +754,7 @@ async function menuAction(act) {
     case 'prev-tab': return switchTab(-1);
     case 'next-tab': return switchTab(1);
     case 'close-tab': return switchTab(1, true);
+    case 'reopen-tab': return reopenTab();
   }
 }
 

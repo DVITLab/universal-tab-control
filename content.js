@@ -196,7 +196,7 @@
       m.editable ? [item('cut', 'Cut', m.selected), item('copy', 'Copy', m.selected), item('paste', 'Paste'), item('all', 'Select all')]
         : m.selected && [item('copy', 'Copy')],
       [item('back', 'Back', m.back), item('forward', 'Forward', m.forward), item('reload', 'Reload')],
-      [item('prev-tab', 'Previous tab', m.tabs), item('next-tab', 'Next tab', m.tabs), item('close-tab', 'Close tab', m.tabs)],
+      [item('prev-tab', 'Previous tab', m.tabs), item('next-tab', 'Next tab', m.tabs), item('close-tab', 'Close tab', m.tabs), item('reopen-tab', 'Reopen closed tab', m.closed)],
       [item('send-page', `Send page to ${m.peer}`)],
     ].filter(Boolean);
     menu.replaceChildren(...groups.flatMap((g, i) => (i ? [document.createElement('hr'), ...g] : g)));
