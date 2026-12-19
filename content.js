@@ -46,18 +46,19 @@
     #cursor.down .ptr{transform:scale(.85)}
     #cursor .name{padding:2px 6px;border-radius:5px;color:#fff;font:600 11px/1.3 system-ui,sans-serif;white-space:nowrap;max-width:180px;overflow:hidden;text-overflow:ellipsis}
     #cursor.quiet .name{visibility:hidden}
-    #shade{position:fixed;inset:0;visibility:hidden;opacity:0;pointer-events:none;cursor:none;display:flex;flex-direction:column-reverse;align-items:center;gap:8px;padding:24px;color:var(--fg);font:500 13px/1.3 system-ui,sans-serif;background:#00000026;transition:opacity .2s,visibility 0s .2s}
+    #shade{position:fixed;inset:0;visibility:hidden;opacity:0;pointer-events:none;cursor:none;display:flex;flex-direction:column;align-items:center;gap:8px;padding:28px;color:var(--fg);font:500 13px/1.3 system-ui,sans-serif;background:#00000026;transition:opacity .2s,visibility 0s .2s}
     #shade.hold{visibility:visible;opacity:1;pointer-events:auto;transition:opacity .2s}
-    #shade.up{flex-direction:column}
-    #shade div{display:flex;align-items:center;gap:8px;max-width:min(420px,90vw);padding:7px 14px;border-radius:99px;background:var(--menu);backdrop-filter:blur(24px) saturate(var(--sat));box-shadow:inset 0 1px 0 var(--rim),0 0 0 .5px var(--shadow),0 6px 20px var(--shadow)}
+    #shade.low{flex-direction:column-reverse}
+    #shade div{display:flex;align-items:center;gap:8px;max-width:min(420px,90vw)}
+    #shade div,#note{box-sizing:border-box;height:34px;padding:0 16px;border-radius:99px;font:500 13px/34px system-ui,sans-serif;color:var(--fg);background:var(--toast);backdrop-filter:blur(24px) saturate(var(--sat));box-shadow:inset 0 1px 0 var(--rim),0 0 0 .5px var(--shadow),0 6px 20px var(--shadow)}
     #shade b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
     #shade div::before{content:"";flex:none;width:8px;height:8px;border-radius:50%;background:#ff9f0a}
     #shade.on div::before{background:#30c552}
     #shade small,#shade .back{font-size:12px;color:var(--dim);white-space:nowrap}
     #shade .back{transition:opacity .3s}#shade .back::before{display:none}
-    #shade kbd{font:inherit;font-size:11px;padding:1px 6px 2px;border-radius:5px;color:var(--fg);background:var(--key);box-shadow:0 0 0 .5px var(--shadow)}
+    #shade kbd{font:500 11px/1.3 system-ui,sans-serif;padding:1px 6px 2px;border-radius:5px;color:var(--fg);background:var(--key);box-shadow:0 0 0 .5px var(--shadow)}
     @media(prefers-reduced-motion:reduce){#shade,#shade.hold,#shade .back{transition:none}}
-    #note{position:fixed;display:none;font:500 13px/1.4 system-ui,sans-serif;color:var(--fg);background:var(--toast);backdrop-filter:blur(18px) saturate(var(--sat));border-radius:99px;padding:9px 18px;box-shadow:inset 0 1px 0 var(--rim),0 8px 24px var(--shadow);white-space:nowrap}
+    #note{position:fixed;display:none;white-space:nowrap}
     #gate{position:fixed;display:none;pointer-events:auto;cursor:pointer}
     #dots{position:fixed;left:0;top:0;width:22px;height:22px;display:none;place-items:center;padding:0;border:0;border-radius:50%;pointer-events:auto;cursor:pointer;color:var(--fg);background:var(--key)}
     #dots svg{width:14px;height:14px;fill:currentColor}
@@ -536,7 +537,7 @@
     status.setAttribute('role', 'status');
     shade.replaceChildren(status);
     shade.classList.toggle('on', ready);
-    shade.classList.toggle('up', side === 'bottom'); // nhường chỗ cho phần phồng ở cạnh dưới
+    shade.classList.toggle('low', side === 'top'); // nhường chỗ cho phần phồng ở cạnh trên
     hush();
     if (ready && !knowsBack) {
       knowsBack = true;
