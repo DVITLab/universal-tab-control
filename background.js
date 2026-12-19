@@ -279,6 +279,23 @@ const attached = new Set();
 const cdp = (method, params) => chrome.debugger.sendCommand({ tabId: rc.tabId }, method, params);
 const num = (v, max = 1e5) => (Number.isFinite(v) ? Math.max(-max, Math.min(max, v)) : 0);
 
+// Máy khác không được mở file của máy này. Chrome chặn mọi hộp thoại chọn file, kể cả khi trang tự mở bằng script.
+// Chỉ chặn trong lúc bị điều khiển, để người ngồi ở đây vẫn chọn file được như thường.
+// Khung nhúng từ trang khác chạy ở tiến trình riêng, nên phải gắn vào từng khung (Chrome 125 trở lên).
+const noFiles = new Set(); // tab đang chặn mở file
+const guardFiles = (target, enabled) => Promise.all([
+  ['Page.enable'],
+  ['Page.setInterceptFileChooserDialog', { enabled, ...(enabled && { cancel: true }) }],
+  ['Target.setAutoAttach', { autoAttach: enabled, waitForDebuggerOnStart: false, flatten: true }],
+].map(([method, params]) => chrome.debugger.sendCommand(target, method, params)
+  .catch((e) => enabled && console.warn('[universal-mouse] files', method, e))));
+const tell = (text) => rc && chrome.tabs.sendMessage(rc.tabId, { op: 'notice', text }, { frameId: 0 }).catch(() => {});
+const BLOCKED = { file: 'Files can’t be opened from another device', secret: 'Passwords can’t be copied from another device' };
+chrome.debugger.onEvent.addListener(({ tabId }, method, params) => {
+  if (method === 'Target.attachedToTarget' && params.targetInfo.type === 'iframe' && noFiles.has(tabId)) guardFiles({ tabId, sessionId: params.sessionId }, true);
+  if (method === 'Page.fileChooserOpened' && rc?.tabId === tabId) tell(BLOCKED.file);
+});
+
 async function takeTab(tabId, look) {
   clearTimeout(detachTimer);
   if (!attached.has(tabId)) {
@@ -290,6 +307,8 @@ async function takeTab(tabId, look) {
     attached.add(tabId);
   }
   await chrome.debugger.sendCommand({ tabId }, 'Emulation.setFocusEmulationEnabled', { enabled: true }).catch(() => {});
+  noFiles.add(tabId);
+  await atMost(1000, guardFiles({ tabId }, true));
   const show = () => chrome.tabs.sendMessage(tabId, { op: 'cursor-show', look }, { frameId: 0 });
   let view;
   try { view = await show(); } catch {
@@ -300,6 +319,8 @@ async function takeTab(tabId, look) {
   return view;
 }
 const hideCursor = (tabId) => {
+  noFiles.delete(tabId);
+  if (attached.has(tabId)) guardFiles({ tabId }, false);
   chrome.tabs.sendMessage(tabId, { op: 'cursor-hide' }, { frameId: 0 }).catch(() => {});
   chrome.tabs.sendMessage(tabId, { op: 'controlled', on: false }).catch(() => {});
 };
@@ -676,12 +697,11 @@ async function openMenu(m) {
   const { known } = await getLocal();
   const { currentIndex: at, entries } = await cdp('Page.getNavigationHistory');
   const others = await otherTabs(1);
-  const closed = !!(await lastClosed());
   if (rc !== s) return;
   rc.menu = { link: isWeb(m.link) ? m.link : '', image: isWeb(m.image) ? m.image : '' };
   await chrome.tabs.sendMessage(rc.tabId, {
     op: 'menu', x: rc.x, y: rc.y, ...rc.menu, editable: !!m.editable, selected: !!m.selected,
-    back: at > 0, forward: at < entries.length - 1, tabs: others.length > 0, closed, peer: known[rc.peer]?.name || 'Other device',
+    back: at > 0, forward: at < entries.length - 1, tabs: others.length > 0, peer: known[rc.peer]?.name || 'Other device',
   }, { frameId: 0 });
 }
 
@@ -722,16 +742,6 @@ async function editKey(key, shift = 0) {
 }
 
 const EDIT = { cut: 'x', copy: 'c', paste: 'v', all: 'a' };
-// Tab web đóng gần nhất. Bỏ qua cửa sổ đã đóng và trang chrome://, vì không điều khiển được.
-const lastClosed = async () => (await chrome.sessions.getRecentlyClosed().catch(() => [])).find((c) => isWeb(c.tab?.url))?.tab;
-async function reopenTab() {
-  const last = await lastClosed();
-  if (!last) return;
-  const { tab } = await chrome.sessions.restore(last.sessionId);
-  // Chỉ đợi trang bắt đầu hiện, không đợi tải xong: trang nặng có thể mất nhiều giây.
-  for (let i = 0; i < 20 && !isWeb((await chrome.tabs.get(tab.id)).url); i++) await new Promise((done) => setTimeout(done, 100));
-  await followTo(tab.id);
-}
 async function menuAction(act) {
   const { tabId, menu } = rc;
   const open = async (url) => {
@@ -757,7 +767,6 @@ async function menuAction(act) {
     case 'prev-tab': return switchTab(-1);
     case 'next-tab': return switchTab(1);
     case 'close-tab': return switchTab(1, true);
-    case 'reopen-tab': return reopenTab();
   }
 }
 
@@ -850,6 +859,7 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
     if (!sender.tab || rc?.tabId !== sender.tab.id) { reply(null); return; }
     if (m.op === 'menu') { inputQueue(() => rc?.tabId === sender.tab.id && guarded(() => openMenu(m))); return; }
     if (m.op === 'menu-act' && sender.frameId === 0) { inputQueue(() => rc?.tabId === sender.tab.id && guarded(() => menuAction(m.act), /tab$/.test(m.act) ? 25000 : 2500)); return; }
+    if (m.op === 'blocked') { if (Object.hasOwn(BLOCKED, m.what)) tell(BLOCKED[m.what]); return; }
     if (m.op === 'copied') { shareClip().catch((e) => console.warn('[universal-mouse] clipboard', e)); return; }
     if (m.op === 'view') resizeView(num(m.w), num(m.h));
     reply({ x: rc.x, y: rc.y, look: rc.look });

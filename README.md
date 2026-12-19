@@ -9,7 +9,7 @@ A Chrome extension: push your pointer through the edge of a tab to control the o
 4. Open the popup and drag the other device to the side you want. On the computer you want to control, turn on **Allow control from other devices**. It is off at first, and your choice is saved. While it is off, that computer also doesn't accept or hand over tabs.
 5. On any web page, hold `Shift` and push the pointer through that edge. Without `Shift`, the pointer leaves the page as usual, so you can still reach the tab strip, the Dock or another screen. To cross without it, turn off **Hold ⇧ Shift to cross** in the popup; `Shift` then does the opposite and lets the pointer leave the page without crossing. Push back or press `Esc` to return.
 
-Copy and paste work across both computers while you control the other tab, with the keyboard or the right-click menu. That menu can also switch, close and reopen tabs on the other computer.
+Copy and paste work across both computers while you control the other tab, with the keyboard or the right-click menu. That menu can also switch and close tabs on the other computer.
 
 Rest the pointer at the edge and your pointer appears in it: click it to cross, or click **⋯** below it to send or move this tab to the other device, get the tab open there, or turn the edge off on this page. The tab opens where you left it, at the same scroll position and video time. Only the page's address, that position and a short piece of the text you were reading (to find the spot again) are passed on, directly to the other device. Pages that load as you scroll may not land in the same place, and Chrome may ask you to press play.
 
@@ -27,6 +27,10 @@ Pick your pointer's shape and color under **Pointer** in the popup. The other de
 - `offscreen.js`: WebRTC connection
 - `background.js`: device discovery via `storage.sync`, permissions, input replay via `chrome.debugger`
 - `popup.*`: tab arrangement and settings
+
+## What another device can't do
+- Open files: every file dialog is refused while a tab is being controlled. You can still choose files on that computer yourself.
+- Copy passwords: copying, cutting and dragging text out of a password field is refused, also after "show password". A page's own "Copy" button is not covered.
 
 ## Limits
 - Web pages only: not `chrome://` pages, the Chrome Web Store, or the tab strip.

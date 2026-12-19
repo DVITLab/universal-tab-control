@@ -64,6 +64,32 @@
     return true;
   };
 
+  // ---------- What another device may not do here ----------
+  // Chrome never copies from a hidden password, but "show password" turns it into an ordinary text field.
+  const wasHidden = new WeakSet();
+  new MutationObserver((list) => { for (const r of list) if (r.oldValue?.toLowerCase() === 'password') wasHidden.add(r.target); })
+    .observe(document, { subtree: true, attributes: true, attributeFilter: ['type'], attributeOldValue: true });
+  on(window, 'focusin', (e) => { const n = e.composedPath()[0]; if (n?.type === 'password') wasHidden.add(n); }, { capture: true, passive: true }); // inside shadow roots
+  const isSecret = (n) => n instanceof Element && n.matches('input,textarea') && (n.type === 'password' || wasHidden.has(n)
+    || /passw|passcode|passphrase|pwd|mat[-_ ]?khau/i.test(`${n.name} ${n.id} ${n.autocomplete}`));
+  const block = (e, what) => {
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    chrome.runtime.sendMessage({ to: 'bg', op: 'blocked', what }).catch(() => {});
+  };
+  // Dragging the text into another field would get around the copy rule.
+  for (const type of ['copy', 'cut', 'dragstart']) {
+    on(window, type, (e) => {
+      const n = e.composedPath().find((x) => x instanceof Element);
+      if (globalThis.__utcControlled && e.isTrusted && isSecret(n)) block(e, 'secret');
+    }, true);
+  }
+  // background.js has Chrome refuse file dialogs. This also covers frames from other sites.
+  on(window, 'click', (e) => {
+    const n = e.composedPath()[0];
+    if (globalThis.__utcControlled && n instanceof Element && n.matches('input[type=file]')) block(e, 'file');
+  }, true);
+
   // Something was copied here by the virtual pointer or keyboard: the controlling device gets it too.
   // With nothing selected the clipboard doesn't change, unless the page fills it in itself.
   for (const type of ['copy', 'cut']) {
@@ -136,6 +162,7 @@
       && (field.tagName === 'TEXTAREA' || !/^(button|checkbox|color|file|image|radio|range|reset|submit)$/.test(field.type));
     let selected = String(getSelection() || '').trim() !== '';
     try { if (editable) selected = field.selectionStart !== field.selectionEnd; } catch { /* no selection API on this type */ }
+    if (isSecret(field)) selected = false; // turns Cut and Copy off
     chrome.runtime.sendMessage({
       to: 'bg', op: 'menu',
       link: link ? String(link.href?.baseVal ?? link.href) : '',
