@@ -257,7 +257,9 @@
   on(window, 'wheel', (e) => { if (menuOpen && !within(menu, e)) closeMenu(); }, { capture: true, passive: true });
   on(window, 'keydown', () => { if (menuOpen) closeMenu(); }, true);
 
-  const NEAR = 24;  // bắt đầu phồng
+  const NEAR = 36;  // bắt đầu phồng
+  const REST = 28;  // dừng trong khoảng này thì mở phần phồng
+  const CROSS = 10; // tới đây là qua
   const INSET = PUFF.rest + 8; // nhãn và menu nằm ngoài phần phồng
   let gate = null;  // {side, at, target, tried, box, timer}. tried: Chrome vừa từ chối khóa chuột, phải bấm
   function openGate(side, target, e, tried) {
@@ -415,27 +417,48 @@
   const ratioOf = (s, e) => (s === 'left' || s === 'right' ? e.clientY / innerHeight : e.clientX / innerWidth);
 
   let lastMove = null;
+  // Phải khóa chuột khi nó còn nằm trong trang. Khóa xong chuột thật đứng yên tại chỗ, và nếu đó là mép cửa sổ
+  // thì macOS giữ hết các cú bấm trái để đổi cỡ cửa sổ. Khóa mất vài khung hình, nên đẩy nhanh thì phải qua sớm hơn.
+  function reach(s, e) {
+    const page = document.documentElement;
+    const onScrollbar = e.clientX >= page.clientWidth || e.clientY >= page.clientHeight;
+    const { speed = 0, before = 0 } = pace[s] ?? {};
+    // Đang chậm lại thì tính xem đà còn đi được bao xa: người dùng có thể chỉ muốn dừng gần cạnh.
+    const lead = (speed - 2) * 2.5; // đi chậm thì CROSS đã đủ sớm
+    const ahead = before - speed > 0.5 ? Math.min(lead, speed ** 2 / (2 * (before - speed))) : lead;
+    return Math.max(onScrollbar ? 5 : CROSS, Math.min(150, ahead));
+  }
+  // Tốc độ về phía từng cạnh, px mỗi khung hình (16ms). `before` là tốc độ ở lần di chuột trước.
+  let pace = {};
+  function measure(e) {
+    const ms = lastMove ? e.timeStamp - lastMove.timeStamp : Infinity;
+    pace = ms < 100 ? Object.fromEntries(SIDES.map((s) => [s, {
+      speed: ((dist(s, lastMove) - dist(s, e)) / Math.max(8, ms)) * 16, before: pace[s]?.speed,
+    }])) : {};
+  }
   function checkEdge(e, leaving) {
     if (e.buttons) { clearTimeout(dwell); dwell = 0; } // đang kéo hay bôi đen thì không mở cạnh
     if (!e.isTrusted || cap || controlled || busy || e.buttons) return;
+    if (!leaving) measure(e);
     if (gate) {
       if (leaving && gate.tried) return;
       const { side, tried } = gate;
       const open = mayCross(e);
-      if (!tried && open && dist(side, e) <= (leaving ? 12 : 1)) {
+      if (!tried && open && dist(side, e) <= (leaving ? 12 : reach(side, e))) {
         closeGate(); // đẩy tiếp qua cạnh
         armed = null;
       } else if (leaving) { if (!open && !tried) closeGate(); return; }
-      else if (nearGate(e)) { holdGate(); return; }
+      else if (nearGate(e)) { holdGate(); lastMove = e; return; }
       else closeGate();
     }
     if (armed && dist(armed, e) > 30) armed = null;
     for (const s of SIDES) {
-      if (!edges[s] || s === armed || dist(s, e) > (leaving ? 12 : 1)) continue;
+      if (!edges[s] || s === armed || dist(s, e) > (leaving ? 12 : reach(s, e))) continue;
       if (!mayCross(e)) continue;
       armed = s;
       clearTimeout(dwell);
       dwell = 0;
+      lastMove = null; // lần di chuột sau khi quay về không tính tốc độ từ đây
       go(s, ratioOf(s, e), e);
       return;
     }
@@ -444,7 +467,7 @@
     if (!near) rested = false;
     // Dừng sát mép thì hiện nhãn. Bỏ qua khi đang ở trên thanh cuộn.
     const page = document.documentElement;
-    const still = near && !rested && dist(near, e) < 14 && e.clientX < page.clientWidth && e.clientY < page.clientHeight;
+    const still = near && !rested && dist(near, e) < REST && e.clientX < page.clientWidth && e.clientY < page.clientHeight;
     if (!still) { clearTimeout(dwell); dwell = 0; }
     else dwell ||= setTimeout(() => {
       dwell = 0;
