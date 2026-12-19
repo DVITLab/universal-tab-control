@@ -9,7 +9,7 @@ const PUSH = 28; // phải đẩy quá cạnh chừng này px mới quay về, t
 
 // ---------- Trạng thái ----------
 const getLocal = async () => ({
-  layout: {}, trusted: {}, known: {}, allow: true,
+  layout: {}, trusted: {}, known: {}, allow: false, // chưa bật thì máy khác không điều khiển được
   ...(await chrome.storage.local.get(['layout', 'trusted', 'known', 'allow'])),
 });
 const setLocal = (o) => chrome.storage.local.set(o);
@@ -49,7 +49,7 @@ async function ensureOffscreen() {
       url: 'offscreen.html', reasons: ['WEB_RTC', 'CLIPBOARD'],
       justification: 'Keep the WebRTC connection between devices and share copied text over it',
     });
-    await chrome.runtime.sendMessage({ to: 'off', op: 'init', me: { ...(await getMe()), v: VERSION } });
+    await chrome.runtime.sendMessage({ to: 'off', op: 'init', me: await card() });
   })().finally(() => { creating = null; });
   await creating;
 }
@@ -199,10 +199,12 @@ function place(id, side) {
 const pack = (o) => btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(o))));
 const unpack = (s) => JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(s.trim()), (c) => c.charCodeAt(0))));
 
-async function remember(id, name, os, v) {
+// Những gì máy này tự giới thiệu với máy kia.
+const card = async () => ({ ...(await getMe()), v: VERSION, allow: !!(await getLocal()).allow });
+async function remember(id, name, os, v, allow) {
   await stateQueue(async () => {
     const { known } = await getLocal();
-    known[id] = { name: String(name).slice(0, 40), os: String(os), v: v && String(v).slice(0, 20) };
+    known[id] = { name: String(name).slice(0, 40), os: String(os), v: v && String(v).slice(0, 20), allow: allow !== false };
     await setLocal({ known });
   });
 }
@@ -223,7 +225,7 @@ const uiOps = {
       peers: [...map.values()].filter((p) => p.id !== me.id
         && (open.includes(p.id) || (p.v && Date.now() - p.seen < RECENT))).map((p) => ({
         id: p.id, name: p.name, os: p.os, outdated: open.includes(p.id) && known[p.id]?.v !== VERSION,
-        online: open.includes(p.id), rtt: rtt[p.id] ?? null, trusted: !!trusted[p.id],
+        online: open.includes(p.id), blocked: known[p.id]?.allow === false, rtt: rtt[p.id] ?? null, trusted: !!trusted[p.id],
         side: Object.keys(layout).find((s) => layout[s] === p.id) || null,
       })),
     };
@@ -232,7 +234,7 @@ const uiOps = {
     const me = await getMe();
     me.name = String(name).trim().slice(0, 40) || me.name;
     await setLocal({ me });
-    await off('init', { me: { ...me, v: VERSION } });
+    await off('init', { me: await card() });
     await announce();
   },
   async place({ id, side }) {
@@ -242,6 +244,7 @@ const uiOps = {
   },
   async allow({ on }) {
     await setLocal({ allow: !!on });
+    await off('init', { me: await card() }); // báo cho máy kia biết
     if (!on && rc) inputQueue(() => leave('Control was turned off there'));
   },
   async reconnect() { await announce(crypto.randomUUID()); await connectAll(true); },
@@ -310,7 +313,7 @@ const drawCursor = (extra) =>
 async function enter(peer, m) {
   const { trusted, allow } = await getLocal();
   const refuse = (reason) => sendPeer(peer, { t: 'refused', reason });
-  if (!allow) return refuse('Control is turned off there');
+  if (!allow) return refuse('Turn on “Allow control” on the other device');
   if (!trusted[peer]) return refuse('The devices are no longer paired');
   if (!isSide(m.side)) return;
   if (rc) await release();
@@ -555,7 +558,7 @@ async function onRemote(id, m) {
   if (m.t === 'enter') return inputQueue(() => enter(id, m));
   if (m.t === 'm' || m.t === 'exit' || Object.hasOwn(input, m.t)) return onInput(id, m);
   if (m.t === 'clip-is') { if (gotClip?.peer === id) gotClip.done(m); return; }
-  if (m.t === 'hello') { await remember(id, m.name, m.os, m.v); return refreshEdges(); }
+  if (m.t === 'hello') { await remember(id, m.name, m.os, m.v, m.allow); return refreshEdges(); }
   if (m.t === 'layout' && isSide(m.side)) return place(id, m.side);
   if (m.t === 'unlink') return place(id, null);
   if (m.t === 'tab') return sendPeer(id, { t: 'answer', id: m.id, ok: await openTabFor(id, m.url, m.place) });

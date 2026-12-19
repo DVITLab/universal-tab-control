@@ -68,7 +68,7 @@ function writeClip({ text, html }) {
   return ok;
 }
 
-const hello = () => ({ t: 'hello', name: me.name, os: me.os, v: me.v });
+const hello = () => ({ t: 'hello', name: me.name, os: me.os, v: me.v, allow: me.allow });
 
 function useChannel(p, dc) {
   p.dc = dc;
@@ -145,9 +145,9 @@ setInterval(() => {
 
 const ops = {
   init(m) {
-    const renamed = me && me.name !== m.me.name;
+    const changed = me && (me.name !== m.me.name || me.allow !== m.me.allow);
     me = m.me;
-    if (renamed) for (const p of peers.values()) send(p.id, hello());
+    if (changed) for (const p of peers.values()) send(p.id, hello());
     return true;
   },
   async rtt() {

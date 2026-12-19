@@ -112,7 +112,7 @@ async function render() {
   put(mine, s.me);
   let tray = 0;
   $('map').replaceChildren(...targets, mine, ...shown.map((p) => {
-    const n = monitor(`peer${p.online ? '' : ' off'}`, p.name, !p.online ? 'Offline' : p.side ? 'Connected' : 'Drag to place');
+    const n = monitor(`peer${p.online ? '' : ' off'}`, p.name, !p.online ? 'Offline' : p.blocked ? 'Control off' : p.side ? 'Connected' : 'Drag to place');
     const home = p.side ? s[p.side] : [6 + 14 * tray, 6 + 8 * tray++];
     put(n, home);
     enableDrag(n, p, home);
@@ -126,7 +126,7 @@ async function render() {
   if (focus) document.querySelector(`[data-key="${CSS.escape(focus)}"]`)?.focus();
 }
 
-const statusOf = (p) => (!p.online ? 'Offline' : !p.side ? 'Available' : p.rtt == null ? 'Connected' : `Connected · ${p.rtt} ms`);
+const statusOf = (p) => (!p.online ? 'Offline' : p.blocked ? 'Control off' : !p.side ? 'Available' : p.rtt == null ? 'Connected' : `Connected · ${p.rtt} ms`);
 
 function button(key, props) {
   const b = make('button', props);
@@ -139,14 +139,14 @@ function row(p) {
   const line = make('div', { className: 'row' },
     make('div', { className: 'who' },
       make('b', { title: p.name, textContent: p.name }),
-      make('small', { textContent: statusOf(p) })));
-  const n = make('div', { className: p.online && p.side ? 'on' : '' }, line);
+      make('small', { textContent: statusOf(p), title: p.online && p.blocked ? `“Allow control” is off on ${p.name}` : '' })));
+  const n = make('div', { className: p.online && p.side && !p.blocked ? 'on' : '' }, line);
   n.dataset.peer = p.id;
   if (p.outdated) n.append(make('p', { className: 'warn', textContent: 'Versions differ. May not work well.', title: 'Update the extension on both devices' }));
   if (!p.online) return n;
   if (p.trusted) {
     line.append(button(`send-${p.id}`, {
-      textContent: 'Send Tab', title: `Open your current tab on ${p.name}`, onclick: act(() => call('sendTab', { id: p.id })),
+      textContent: 'Send Tab', title: `Open your current tab on ${p.name}`, disabled: p.blocked, onclick: act(() => call('sendTab', { id: p.id })),
     }));
   }
   line.append(button(`menu-${p.id}`, {

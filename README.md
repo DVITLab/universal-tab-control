@@ -6,7 +6,7 @@ A Chrome extension: push your pointer through the edge of a tab to control the o
 1. Clone this repo. Keep the `key` line in `manifest.json`: both computers must share the same extension ID.
 2. Open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked**, and choose the folder.
 3. Sign in to Chrome with the same Google account and turn on Sync, including Extensions.
-4. Open the popup and drag the other device to the side you want. The other computer accepts automatically. To block it, turn off **Allow control from other devices** there.
+4. Open the popup and drag the other device to the side you want. On the computer you want to control, turn on **Allow control from other devices**. It is off at first, and your choice is saved. While it is off, that computer also doesn't accept or hand over tabs.
 5. On any web page, hold `Shift` and push the pointer through that edge. Without `Shift`, the pointer leaves the page as usual, so you can still reach the tab strip, the Dock or another screen. To cross without it, turn off **Hold ⇧ Shift to cross** in the popup; `Shift` then does the opposite and lets the pointer leave the page without crossing. Push back or press `Esc` to return.
 
 Copy and paste work across both computers while you control the other tab, with the keyboard or the right-click menu. That menu can also switch, close and reopen tabs on the other computer.
