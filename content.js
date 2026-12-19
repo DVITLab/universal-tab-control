@@ -59,7 +59,6 @@
     @media(prefers-reduced-motion:reduce){#shade,#shade.hold,#shade .back{transition:none}}
     #note{position:fixed;display:none;font:500 13px/1.4 system-ui,sans-serif;color:var(--fg);background:var(--toast);backdrop-filter:blur(18px) saturate(var(--sat));border-radius:99px;padding:9px 18px;box-shadow:inset 0 1px 0 var(--rim),0 8px 24px var(--shadow);white-space:nowrap}
     #gate{position:fixed;display:none;pointer-events:auto;cursor:pointer}
-    #pill{position:fixed;display:none;max-width:300px;padding:7px 13px;border-radius:99px;pointer-events:auto;cursor:pointer;font:500 13px/1.3 system-ui,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--fg);background:var(--menu);backdrop-filter:blur(24px) saturate(var(--sat));box-shadow:inset 0 1px 0 var(--rim),0 0 0 .5px var(--shadow),0 6px 20px var(--shadow)}
     #dots{position:fixed;left:0;top:0;width:22px;height:22px;display:none;place-items:center;padding:0;border:0;border-radius:50%;pointer-events:auto;cursor:pointer;color:var(--fg);background:var(--key)}
     #dots svg{width:14px;height:14px;fill:currentColor}
     #dots:hover{background:var(--accent);color:#fff}
@@ -73,6 +72,9 @@
     @media(prefers-reduced-transparency:reduce) and (prefers-color-scheme:dark){:host{--toast:#2a2a2d;--menu:#2a2a2d}}
     #bulge{position:fixed;left:0;top:0;width:1px;height:1px;overflow:visible;display:none;transform-origin:0 0;filter:drop-shadow(0 2px 8px #00000059)}
     #mini{position:fixed;left:0;top:0;width:20px;height:20px;display:none;filter:drop-shadow(0 1px 2px #0006)}
+    #mini.call svg{animation:call .45s ease-in-out infinite alternate}
+    @keyframes call{from{transform:translateY(-3px)}to{transform:translateY(3px)}}
+    @media(prefers-reduced-motion:reduce){#mini.call svg{animation:none}#mini.call{filter:drop-shadow(0 0 4px var(--accent))}}
     #bulge path{fill:var(--menu);stroke:var(--shadow);stroke-width:1}
     textarea{position:fixed;left:50%;top:50%;width:1px;height:1px;opacity:0;border:0;padding:0;resize:none}
   `);
@@ -151,7 +153,7 @@
   }
 
   // `gateBtn` là vùng bấm vô hình phủ lên con trỏ trong phần phồng. Chrome đôi khi đòi một cú click mới
-  // cho khóa chuột: khi đó `pill` ghi rõ phải bấm, và bấm tại chỗ là được.
+  // cho khóa chuột: khi đó con trỏ nhấp nhô để mời bấm, và bấm tại chỗ là được.
   const gateBtn = root.insertBefore(document.createElement('div'), moreBtn);
   gateBtn.id = 'gate';
   const button = (parent, label) => {
@@ -160,8 +162,6 @@
     b.textContent = label;
     return b;
   };
-  const pill = root.insertBefore(document.createElement('div'), cursor);
-  pill.id = 'pill';
   const more = root.insertBefore(document.createElement('div'), cursor);
   more.id = 'more';
   more.className = 'menu';
@@ -260,7 +260,7 @@
   const NEAR = 36;  // bắt đầu phồng
   const REST = 28;  // dừng trong khoảng này thì mở phần phồng
   const CROSS = 10; // tới đây là qua
-  const INSET = PUFF.rest + 8; // nhãn và menu nằm ngoài phần phồng
+  const INSET = PUFF.rest + 8; // menu nằm ngoài phần phồng
   let gate = null;  // {side, at, target, tried, box, timer}. tried: Chrome vừa từ chối khóa chuột, phải bấm
   function openGate(side, target, e, tried) {
     // Con trỏ nằm đúng chỗ chuột đang dừng, nút ⋯ ở ngay dưới (cạnh trên và dưới thì ở bên phải).
@@ -280,13 +280,11 @@
     gateBtn.style.cssText = `display:block;left:${x}px;top:${y}px;width:${w}px;height:${h}px`;
     gate.box = flat ? { l: x, r: x + w, t: from, b: at + 44 } : { l: from, r: at + 44, t: y, b: y + h };
     mini.style.display = 'block';
-    if (tried) {
-      pill.textContent = `Click to control ${target.name}`;
-      place(pill);
-    } else moreBtn.style.display = 'grid';
+    mini.classList.toggle('call', !!tried);
+    if (!tried) moreBtn.style.display = 'grid';
     holdGate();
   }
-  // Đặt nhãn hoặc menu cạnh phần phồng. `box` là vùng từ mép tới hết nó: chuột còn ở đó thì còn giữ.
+  // Đặt menu cạnh phần phồng. `box` là vùng từ mép tới hết nó: chuột còn ở đó thì còn giữ.
   function place(n) {
     const { side, at } = gate;
     n.style.display = 'block';
@@ -310,7 +308,7 @@
     if (!gate) return;
     clearTimeout(gate.timer);
     gate = null;
-    for (const n of [gateBtn, mini, moreBtn, pill, more]) n.style.display = 'none';
+    for (const n of [gateBtn, mini, moreBtn, more]) n.style.display = 'none';
     puff(0);
   }
   async function moveTab(kind, target) {
@@ -346,7 +344,7 @@
       else if (hit === moveBtn) moveTab('move', target);
       else if (hit === getBtn) moveTab('get', target);
       else if (hit === offBtn) pause();
-      else if (hit === gateBtn || hit === pill) go(side, ratioOf(side, e), e);
+      else if (hit === gateBtn) go(side, ratioOf(side, e), e);
     }, true);
   }
 

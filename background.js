@@ -247,7 +247,7 @@ const uiOps = {
   async reconnect() { await announce(crypto.randomUUID()); await connectAll(true); },
   async sendTab({ id }) {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-    await giveTab(id, tab?.url);
+    await giveTab(id, tab);
   },
   async makeCode() {
     const o = await off('offer', { id: 'manual', force: true });
@@ -558,8 +558,8 @@ async function onRemote(id, m) {
   if (m.t === 'hello') { await remember(id, m.name, m.os, m.v); return refreshEdges(); }
   if (m.t === 'layout' && isSide(m.side)) return place(id, m.side);
   if (m.t === 'unlink') return place(id, null);
-  if (m.t === 'tab') return sendPeer(id, { t: 'answer', id: m.id, ok: await openTabFor(id, m.url) });
-  if (m.t === 'want-tab') return sendPeer(id, { t: 'answer', id: m.id, url: await currentUrlFor(id) });
+  if (m.t === 'tab') return sendPeer(id, { t: 'answer', id: m.id, ok: await openTabFor(id, m.url, m.place) });
+  if (m.t === 'want-tab') return sendPeer(id, { t: 'answer', id: m.id, ...(await currentTabFor(id)) });
   if (m.t === 'answer' && asked.get(m.id)?.peer === id) asked.get(m.id).done(m);
 }
 
@@ -736,8 +736,9 @@ async function menuAction(act) {
     case 'open-image': return open(menu?.image);
     case 'send-link': return menu?.link && sendPeer(rc.peer, { t: 'tab', url: menu.link });
     case 'send-page': {
+      const { peer } = rc;
       const { url } = await chrome.tabs.get(tabId);
-      return isWeb(url) && sendPeer(rc.peer, { t: 'tab', url });
+      return isWeb(url) && sendPeer(peer, { t: 'tab', url, place: await placeIn(tabId) });
     }
     case 'prev-tab': return switchTab(-1);
     case 'next-tab': return switchTab(1);
@@ -759,9 +760,10 @@ async function ask(peer, msg) {
 }
 
 // Xong nghĩa là máy kia báo đã mở được trang.
-async function giveTab(peer, url) {
+async function giveTab(peer, tab) {
+  const url = tab?.url;
   if (!isWeb(url)) throw new Error('This tab can’t be sent');
-  if (!(await ask(peer, { t: 'tab', url })).ok) throw new Error('The other device isn’t accepting tabs');
+  if (!(await ask(peer, { t: 'tab', url, place: await placeIn(tab.id) })).ok) throw new Error('The other device isn’t accepting tabs');
 }
 
 // Các mục trong menu ⋯ ở cạnh trang. `tab` là tab đã gửi yêu cầu, không tin nội dung tin nhắn.
@@ -769,28 +771,55 @@ async function edgeTab(kind, peer, tab) {
   const { trusted } = await getLocal();
   if (!trusted[peer]) throw new Error('The other device is no longer paired with this one');
   if (kind === 'get') {
-    const { url } = await ask(peer, { t: 'want-tab' });
+    const { url, place } = await ask(peer, { t: 'want-tab' });
     if (!isWeb(url)) throw new Error('The other device’s tab can’t be opened here');
-    await chrome.tabs.create({ url, windowId: tab.windowId, index: tab.index + 1, openerTabId: tab.id });
+    await openAt({ url, windowId: tab.windowId, index: tab.index + 1, openerTabId: tab.id }, place);
     return;
   }
-  await giveTab(peer, tab.url);
+  await giveTab(peer, tab);
   if (kind !== 'move') return;
   // Đóng tab cuối cùng sẽ đóng luôn cửa sổ, nên để lại một tab trống.
   if ((await chrome.tabs.query({ windowId: tab.windowId })).length === 1) await chrome.tabs.create({ windowId: tab.windowId });
   await chrome.tabs.remove(tab.id);
 }
 
-async function openTabFor(peer, url) {
+async function openTabFor(peer, url, place) {
   const { trusted, allow } = await getLocal();
   if (!trusted[peer] || !allow || !isWeb(url)) return false;
-  return chrome.tabs.create({ url }).then(() => true, () => false);
+  return openAt({ url }, place).then(() => true, () => false);
 }
-async function currentUrlFor(peer) {
+async function currentTabFor(peer) {
   const { trusted, allow } = await getLocal();
-  if (!trusted[peer] || !allow) return '';
+  if (!trusted[peer] || !allow) return { url: '' };
   const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
-  return tab && !tab.incognito && isWeb(tab.url) ? tab.url : '';
+  return tab && !tab.incognito && isWeb(tab.url) ? { url: tab.url, place: await placeIn(tab.id) } : { url: '' };
+}
+
+// Chỗ đang xem: vị trí cuộn và thời điểm của video (xem place.js). Không đọc được thì chỉ chuyển địa chỉ.
+const inPage = async (tabId, func, args = []) => {
+  const target = { tabId };
+  await chrome.scripting.executeScript({ target, files: ['place.js'], injectImmediately: true });
+  const [r] = await chrome.scripting.executeScript({ target, func, args, injectImmediately: true });
+  return r?.result;
+};
+const placeIn = (tabId) => within(800, inPage(tabId, () => globalThis.__utcPlace.read())).catch(() => null);
+const arriving = new Map(); // tab vừa mở cho một trang được chuyển tới -> chỗ đang xem
+async function openAt(options, place) {
+  const tab = await chrome.tabs.create(options);
+  if (place && typeof place === 'object') {
+    arriving.set(tab.id, place);
+    setTimeout(() => arriving.delete(tab.id), 60000);
+    resumeIn(tab.id); // phòng khi trang đã báo `hello` trước khi tới đây
+  }
+  return tab;
+}
+// Gọi mỗi khi tab có trang mới, nên vẫn đúng khi địa chỉ chuyển hướng.
+async function resumeIn(tabId) {
+  if (!arriving.has(tabId)) return;
+  try {
+    if (!isWeb((await chrome.tabs.get(tabId)).url)) return;
+    if (await inPage(tabId, (p) => globalThis.__utcPlace.resume(p), [arriving.get(tabId)])) arriving.delete(tabId);
+  } catch { /* trang vừa bị thay bằng trang khác: trang đó sẽ gọi lại */ }
 }
 
 // ---------- Định tuyến ----------
@@ -802,6 +831,7 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
       edgeTab(m.kind, m.id, sender.tab).then(() => reply({ ok: true }), (e) => reply({ error: e.message }));
       return true;
     }
+    if (m.op === 'hello' && sender.tab && sender.frameId === 0) resumeIn(sender.tab.id);
     if (!sender.tab || rc?.tabId !== sender.tab.id) { reply(null); return; }
     if (m.op === 'menu') { inputQueue(() => rc?.tabId === sender.tab.id && guarded(() => openMenu(m))); return; }
     if (m.op === 'menu-act' && sender.frameId === 0) { inputQueue(() => rc?.tabId === sender.tab.id && guarded(() => menuAction(m.act), /tab$/.test(m.act) ? 25000 : 2500)); return; }

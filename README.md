@@ -11,7 +11,7 @@ A Chrome extension: push your pointer through the edge of a tab to control the o
 
 Copy and paste work across both computers while you control the other tab, with the keyboard or the right-click menu.
 
-Rest the pointer at the edge and your pointer appears in it: click it to cross, or click **⋯** below it to send or move this tab to the other device, get the tab open there, or turn the edge off on this page. Only the page's address is passed on.
+Rest the pointer at the edge and your pointer appears in it: click it to cross, or click **⋯** below it to send or move this tab to the other device, get the tab open there, or turn the edge off on this page. The tab opens where you left it, at the same scroll position and video time. Only the page's address, that position and a short piece of the text you were reading (to find the spot again) are passed on, directly to the other device. Pages that load as you scroll may not land in the same place, and Chrome may ask you to press play.
 
 If the computers don't find each other, open **Pair with a Code** in the popup.
 
@@ -23,6 +23,7 @@ Pick your pointer's shape and color under **Pointer** in the popup. The other de
 - `content.js`: edge detection, pointer lock, event forwarding, virtual pointer
 - `cursors.js`: pointer shapes and colors
 - `frame.js`: hands right-clicks to the virtual pointer's own menu, in every frame
+- `place.js`: keeps the scroll position and video time when a tab moves to another device
 - `offscreen.js`: WebRTC connection
 - `background.js`: device discovery via `storage.sync`, permissions, input replay via `chrome.debugger`
 - `popup.*`: tab arrangement and settings
