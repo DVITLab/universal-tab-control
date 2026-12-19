@@ -299,9 +299,10 @@
       t: side === 'top' ? 0 : y, b: side === 'bottom' ? innerHeight : y + h,
     };
   }
-  function holdGate() {
+  // Phần phồng tự đóng sau 5 giây chuột đứng yên. Menu đang mở thì không, trừ khi chuột đã ra khỏi trang.
+  function holdGate(away) {
     clearTimeout(gate.timer);
-    gate.timer = setTimeout(closeGate, 5000);
+    if (away || more.style.display !== 'block') gate.timer = setTimeout(closeGate, 5000);
   }
   const nearGate = ({ clientX: x, clientY: y }, { l, t, r, b } = gate.box) => x > l - 40 && x < r + 40 && y > t - 40 && y < b + 40;
   function closeGate() {
@@ -445,7 +446,7 @@
       if (!tried && open && dist(side, e) <= (leaving ? 12 : reach(side, e))) {
         closeGate(); // đẩy tiếp qua cạnh
         armed = null;
-      } else if (leaving) { if (!open && !tried) closeGate(); return; }
+      } else if (leaving) { if (!open && !tried) closeGate(); else holdGate(true); return; }
       else if (nearGate(e)) { holdGate(); lastMove = e; return; }
       else closeGate();
     }
