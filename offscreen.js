@@ -16,7 +16,7 @@ function closePeer(id) {
 
 function down(p) {
   p.open = false;
-  if (capture?.peer === p.id) capture.port.postMessage({ t: 'leave', reason: 'Lost connection to the other device' });
+  if (capture?.peer === p.id) capture.port.postMessage({ t: 'leave', reason: 'Connection lost' });
   bg({ op: 'status', id: p.id, open: false });
 }
 
@@ -225,7 +225,7 @@ chrome.runtime.onConnect.addListener((port) => {
       capture = { port, peer: msg.peer };
       if (!send(msg.peer, { t: 'enter', sid: msg.sid, side: msg.side, ratio: msg.ratio, os: me.os, name: me.name, cursor: msg.cursor })) {
         capture = null;
-        port.postMessage({ t: 'refused', reason: 'The other device is no longer connected' });
+        port.postMessage({ t: 'refused', reason: 'Other device not connected' });
       }
     } else if (capture?.port === port) {
       send(capture.peer, msg);

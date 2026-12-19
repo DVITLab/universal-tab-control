@@ -242,7 +242,7 @@ const uiOps = {
   },
   async allow({ on }) {
     await setLocal({ allow: !!on });
-    if (!on && rc) inputQueue(() => leave('The other device turned control off'));
+    if (!on && rc) inputQueue(() => leave('Control was turned off there'));
   },
   async reconnect() { await announce(crypto.randomUUID()); await connectAll(true); },
   async sendTab({ id }) {
@@ -263,8 +263,8 @@ const uiOps = {
       const a = await off('accept', { id: c.from.id, nonce: c.nonce, sdp: c.sdp });
       return { reply: pack({ type: 'answer', ...a, from: me }) };
     }
-    if (!(await off('rename', { from: 'manual', id: c.from.id }))) throw new Error('This code has expired. Create a new one.');
-    if (!(await off('answer', { id: c.from.id, nonce: c.nonce, sdp: c.sdp }))) throw new Error('This code doesn’t match. Create a new one.');
+    if (!(await off('rename', { from: 'manual', id: c.from.id }))) throw new Error('Code expired. Create a new one.');
+    if (!(await off('answer', { id: c.from.id, nonce: c.nonce, sdp: c.sdp }))) throw new Error('Code doesn’t match. Create a new one.');
     return {};
   },
 };
@@ -310,12 +310,12 @@ const drawCursor = (extra) =>
 async function enter(peer, m) {
   const { trusted, allow } = await getLocal();
   const refuse = (reason) => sendPeer(peer, { t: 'refused', reason });
-  if (!allow) return refuse('The other device has control turned off');
-  if (!trusted[peer]) return refuse('The other device is no longer paired with this one');
+  if (!allow) return refuse('Control is turned off there');
+  if (!trusted[peer]) return refuse('The devices are no longer paired');
   if (!isSide(m.side)) return;
   if (rc) await release();
   const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
-  if (!tab) return refuse('No Chrome window is open on the other device');
+  if (!tab) return refuse('No Chrome window is open there');
   const { known } = await getLocal();
   const look = { ...UTC_CURSORS.clean(m.cursor), name: String(m.name || known[peer]?.name || '').slice(0, 40) };
   let view;
@@ -326,7 +326,7 @@ async function enter(peer, m) {
     console.warn('[universal-mouse] attach', e);
     hideCursor(tab.id);
     detachAll();
-    return refuse('The other device’s current tab can’t be controlled');
+    return refuse('The tab open there can’t be controlled');
   }
   const { os } = await getMe();
   const back = OPP[m.side];
@@ -454,7 +454,7 @@ async function openedOurselves({ x, y }) {
 async function guarded(fn, ms = 2500) {
   try { await atMost(ms, fn()); } catch (e) {
     console.warn('[universal-mouse] input', e);
-    if (rc && !rc.switching && !attached.has(rc.tabId)) await leave('The other tab was closed or stopped control');
+    if (rc && !rc.switching && !attached.has(rc.tabId)) await leave('Lost control of the other tab');
   }
 }
 
@@ -566,7 +566,7 @@ async function onRemote(id, m) {
 chrome.debugger.onDetach.addListener(({ tabId }, reason) => {
   attached.delete(tabId);
   if (rc?.tabId === tabId) {
-    if (reason === 'canceled_by_user') { inputQueue(() => leave('Control was cancelled on the other device')); return; }
+    if (reason === 'canceled_by_user') { inputQueue(() => leave('Control was cancelled there')); return; }
     rc.switching = true;
     inputQueue(() => comeBack(tabId));
   }
@@ -606,7 +606,7 @@ async function comeBack(tabId) {
       try { await within(3000, moveTo(tabId)); return; } catch { await new Promise((done) => setTimeout(done, 300)); }
       if (rc !== s) return;
     }
-    if (rc === s) await leave('The other tab was closed or can’t be controlled');
+    if (rc === s) await leave('The other tab can’t be controlled');
   } finally { s.switching = false; }
 }
 
@@ -617,7 +617,7 @@ async function followTo(tabId) {
   rc.switching = true;
   try { await within(6000, moveTo(tabId)); } catch {
     letGo(tabId);
-    if (rc === s) await leave('The tab now open on the other device can’t be controlled');
+    if (rc === s) await leave('The tab open there can’t be controlled');
   } finally { s.switching = false; }
 }
 
@@ -764,9 +764,9 @@ async function ask(peer, msg) {
   const id = crypto.randomUUID();
   const answer = new Promise((done) => asked.set(id, { peer, done }));
   try {
-    if (!(await sendPeer(peer, { ...msg, id }))) throw new Error('The other device isn’t connected');
+    if (!(await sendPeer(peer, { ...msg, id }))) throw new Error('Other device not connected');
     const r = await atMost(4000, answer);
-    if (!r) throw new Error('The other device didn’t respond');
+    if (!r) throw new Error('Other device didn’t respond');
     return r;
   } finally { asked.delete(id); }
 }
@@ -781,10 +781,10 @@ async function giveTab(peer, tab) {
 // Các mục trong menu ⋯ ở cạnh trang. `tab` là tab đã gửi yêu cầu, không tin nội dung tin nhắn.
 async function edgeTab(kind, peer, tab) {
   const { trusted } = await getLocal();
-  if (!trusted[peer]) throw new Error('The other device is no longer paired with this one');
+  if (!trusted[peer]) throw new Error('The devices are no longer paired');
   if (kind === 'get') {
     const { url, place } = await ask(peer, { t: 'want-tab' });
-    if (!isWeb(url)) throw new Error('The other device’s tab can’t be opened here');
+    if (!isWeb(url)) throw new Error('That tab can’t be opened here');
     await openAt({ url, windowId: tab.windowId, index: tab.index + 1, openerTabId: tab.id }, place);
     return;
   }

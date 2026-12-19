@@ -313,14 +313,14 @@
   }
   async function moveTab(kind, target) {
     const r = await toBg({ op: 'edge-tab', kind, id: target.id });
-    if (!r?.ok) say(r?.error || 'Something went wrong. Try again.');
+    if (!r?.ok) say(r?.error || 'Something went wrong');
     else if (kind === 'send') say(`Tab sent to ${target.name}`, { ms: 1800 });
   }
   function pause() {
     paused = true;
     edges = {};
     drawStrips();
-    say('Edge turned off here. Reload the page to turn it back on.', { ms: 3500 });
+    say('Edge off. Reload the page to turn it on.', { ms: 3500 });
   }
 
   // Bắt ngay ở window để trang web không thấy cú bấm này (tránh đóng menu, mất con trỏ nhập).
@@ -541,7 +541,7 @@
       knowsBack = true;
       chrome.storage.local.set({ knowsBack });
       const back = { left: 'right', right: 'left', top: 'bottom', bottom: 'top' }[side];
-      const tipBack = make('div', 'back', `Or push back through the ${back} edge of that tab`);
+      const tipBack = make('div', 'back', `Or push back through the ${back} edge`);
       shade.append(tipBack);
       setTimeout(() => { tipBack.style.opacity = 0; setTimeout(() => tipBack.remove(), 300); }, 3000);
     }

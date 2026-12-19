@@ -119,7 +119,7 @@ async function render() {
     return n;
   }), ...(needShift ? shown.filter((p) => p.online && p.side).map((p) => shiftKey(s.me, s[p.side])) : []));
   $('hint').textContent = peers.some((p) => p.side)
-    ? (needShift ? 'Hold Shift and push the pointer through that edge.' : 'Push the pointer through that edge. Hold Shift to pass by.')
+    ? (needShift ? 'Hold Shift and push through that edge.' : 'Push through that edge. Shift skips it.')
     : 'Drag a device to the side it sits on.';
   const focus = document.activeElement?.dataset.key;
   $('list').replaceChildren(...peers.map(row));
@@ -142,7 +142,7 @@ function row(p) {
       make('small', { textContent: statusOf(p) })));
   const n = make('div', { className: p.online && p.side ? 'on' : '' }, line);
   n.dataset.peer = p.id;
-  if (p.outdated) n.append(make('p', { className: 'warn', textContent: 'Versions differ. Some features may not work.', title: 'Update the extension on both devices' }));
+  if (p.outdated) n.append(make('p', { className: 'warn', textContent: 'Versions differ. May not work well.', title: 'Update the extension on both devices' }));
   if (!p.online) return n;
   if (p.trusted) {
     line.append(button(`send-${p.id}`, {
@@ -231,7 +231,7 @@ async function share(code, next) {
 }
 const canConnect = () => { $('use').disabled = !$('code').value.trim(); };
 $('code').oninput = canConnect;
-$('make').onclick = act(async () => share(await call('makeCode'), 'Paste it on the other device, then paste its reply code here.'));
+$('make').onclick = act(async () => share(await call('makeCode'), 'Paste it on the other device, then paste its reply here.'));
 $('use').onclick = act(async () => {
   const { reply } = await call('useCode', { code: $('code').value });
   if (reply) return share(reply, 'Paste it on the first device to finish.');
