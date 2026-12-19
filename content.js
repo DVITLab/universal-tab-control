@@ -16,7 +16,7 @@
   // Tắt (trong popup): đẩy là qua, còn giữ Shift thì cạnh bị bỏ qua.
   let needShift = true;
   const mayCross = (e) => e.shiftKey === needShift;
-  const { clean, svg, ink, shapes } = globalThis.UTC_CURSORS;
+  const { clean, svg, shapes } = globalThis.UTC_CURSORS;
   let myCursor = clean(); // kiểu con trỏ của máy này khi sang máy khác
   let edges = {};
   let armed = null;       // cạnh vừa dùng, chỉ bật lại khi chuột đã rời xa cạnh
@@ -44,7 +44,7 @@
     #cursor>*{position:absolute}
     #cursor .ptr{transition:transform .08s}
     #cursor.down .ptr{transform:scale(.85)}
-    #cursor .name{padding:4px 11px 5px;border-radius:99px;font:600 12px/1.3 system-ui,sans-serif;white-space:nowrap;max-width:180px;overflow:hidden;text-overflow:ellipsis}
+    #cursor .name{padding:2px 6px;border-radius:5px;color:#fff;font:600 11px/1.3 system-ui,sans-serif;white-space:nowrap;max-width:180px;overflow:hidden;text-overflow:ellipsis}
     #cursor.quiet .name{visibility:hidden}
     #shade{position:fixed;inset:0;visibility:hidden;opacity:0;pointer-events:none;cursor:none;display:flex;flex-direction:column-reverse;align-items:center;gap:8px;padding:24px;color:var(--fg);font:500 13px/1.3 system-ui,sans-serif;background:#00000026;transition:opacity .2s,visibility 0s .2s}
     #shade.hold{visibility:visible;opacity:1;pointer-events:auto;transition:opacity .2s}
@@ -711,7 +711,6 @@
     nameTag.className = 'name';
     nameTag.textContent = v?.name || 'Other device';
     nameTag.style.background = look.color;
-    nameTag.style.color = ink(look.color);
     cursor.append(nameTag);
     tagW = 0;
   }

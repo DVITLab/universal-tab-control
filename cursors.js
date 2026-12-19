@@ -20,10 +20,5 @@ globalThis.UTC_CURSORS ??= (() => {
   });
   const svg = ({ shape, color }, size = 26) =>
     `<svg width="${size}" height="${size}" viewBox="0 0 24 24" style="display:block;overflow:visible" aria-hidden="true">${shapes[shape].draw(color)}</svg>`;
-  // Text color that stays readable on the label
-  const ink = (hex) => {
-    const [r, g, b] = [1, 3, 5].map((i) => (parseInt(hex.slice(i, i + 2), 16) / 255) ** 2.2);
-    return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.2 ? '#1b1b1d' : '#fff';
-  };
-  return { shapes, colors, clean, svg, ink };
+  return { shapes, colors, clean, svg };
 })();
